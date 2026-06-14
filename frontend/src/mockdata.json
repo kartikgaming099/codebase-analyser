@@ -1,0 +1,23 @@
+{
+  "nodes": [
+    {
+      "id": "src/main.py",
+      "data": { "label": "main.py", "loc": 120 },
+      "position": { "x": 100, "y": 100 }
+    },
+    {
+      "id": "src/utils.py",
+      "data": { "label": "utils.py", "loc": 45 },
+      "position": { "x": 400, "y": 100 }
+    },
+    {
+      "id": "src/parser.py",
+      "data": { "label": "parser.py", "loc": 78 },
+      "position": { "x": 250, "y": 300 }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "src/main.py", "target": "src/utils.py" },
+    { "id": "e2", "source": "src/main.py", "target": "src/parser.py" }
+  ]
+}
