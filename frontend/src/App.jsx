@@ -4,6 +4,8 @@ import { useGraphData } from './hooks/useGraphData'
 
 export default function App() {
   const { nodes, edges, loading, error } = useGraphData()
+  const nodetypes={}
+  const edgetypes={}
 
   if (loading) return <div>Loading graph...</div>
   if (error)   return <div>Error: {error}</div>
@@ -13,6 +15,8 @@ export default function App() {
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        nodetypes={nodetypes}
+        edgetypes={edgetypes}
         fitView
       >
         <Background />

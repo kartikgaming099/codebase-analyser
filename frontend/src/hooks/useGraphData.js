@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import mockData from '../mockData.json'
 
-const USE_MOCK = true
+const USE_MOCK = false
 
 export function useGraphData() {
   const [nodes, setNodes] = useState([])
@@ -16,20 +16,25 @@ export function useGraphData() {
           setNodes(mockData.nodes)
           setEdges(mockData.edges)
         } else {
-          const response = await fetch('http://localhost:8000/api/graph')
-          const data = await response.json()
-          setNodes(data.nodes)
-          setEdges(data.edges)
-        }
+          const response = await fetch('http://localhost:8000/api/graph', {
+            method: 'POST' ,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: '.' })
+          })
+  
+  const data = await response.json()
+  setNodes(data.nodes)
+  setEdges(data.edges)
+}
       } catch (err) {
-        setError('Could not load graph data')
-      } finally {
-        setLoading(false)
-      }
+  setError('Could not load graph data')
+} finally {
+  setLoading(false)
+}
     }
 
-    loadData()
+loadData()
   }, [])
 
-  return { nodes, edges, loading, error }
+return { nodes, edges, loading, error }
 }
