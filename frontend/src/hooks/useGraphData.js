@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import mockData from '../mockData.json'
 
-const USE_MOCK = false
+const USE_MOCK = true
 
 export function useGraphData() {
   const [nodes, setNodes] = useState([])
