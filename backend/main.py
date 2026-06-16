@@ -2,16 +2,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from analyzer import analyze_directory
 from pydantic import BaseModel
-from google import genai
+from groq import Groq
 from dotenv import load_dotenv
 import os
-import hashlib
-import json
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
-print("API KEY:", os.getenv("GEMINI_API_KEY"))
 
-# client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+if not GROQ_API_KEY:
+    raise RuntimeError("GROQ_API_KEY not found in .env file")
+
+client = Groq(api_key=GROQ_API_KEY)
 
 app = FastAPI()
 
@@ -22,28 +23,56 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-CACHE_FILE = "summary_cache.json"
 
-def load_cache():
-    if os.path.exists(CACHE_FILE):
-        with open(CACHE_FILE, "r") as f:
-            return json.load(f)
-    return {}
-
-def save_cache(cache):
-    with open(CACHE_FILE, "w") as f:
-        json.dump(cache, f, indent=2)
-
-def get_file_hash(content):
-    return hashlib.md5(content.encode()).hexdigest()
-
+# ── Request Models ────────────────────────────────────────────────────────────
 
 class PathRequest(BaseModel):
     path: str
 
-class SummaryRequest(BaseModel):
-    file_path: str
+class ChatRequest(BaseModel):
+    question: str
+    codebase_path: str
+    selected_file: str | None = None
 
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def read_file_safe(path: str) -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    except Exception as e:
+        return f"[Could not read file: {e}]"
+
+
+def collect_codebase(root_path: str, max_chars: int = 30000) -> str:
+    SKIP_DIRS = {'venv', '__pycache__', '.git', 'node_modules',
+                 '.venv', 'env', 'dist', 'build', '.next'}
+    CODE_EXTENSIONS = {'.py', '.js', '.jsx', '.ts', '.tsx', '.c', '.cpp', '.h'}
+
+    collected = []
+    total_chars = 0
+
+    for root, dirs, files in os.walk(root_path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for file in files:
+            if not any(file.endswith(ext) for ext in CODE_EXTENSIONS):
+                continue
+            full_path = os.path.join(root, file)
+            rel_path = os.path.relpath(full_path, root_path)
+            content = read_file_safe(full_path)
+
+            entry = f"\n\n### File: {rel_path}\n```\n{content}\n```"
+            if total_chars + len(entry) > max_chars:
+                collected.append("\n\n[... remaining files truncated to stay within token limit ...]")
+                break
+            collected.append(entry)
+            total_chars += len(entry)
+
+    return "".join(collected) if collected else "[No code files found]"
+
+
+# ── Routes ────────────────────────────────────────────────────────────────────
 
 @app.post("/api/graph")
 def get_graph(request: PathRequest):
@@ -51,50 +80,47 @@ def get_graph(request: PathRequest):
     return result
 
 
-# @app.post("/api/summarize")
-# def summarize_file(request: SummaryRequest):
-#     if not os.path.exists(request.file_path):
-#         raise HTTPException(status_code=404, detail="File not found")
+@app.post("/api/chat")
+def chat(request: ChatRequest):
+    codebase_context = collect_codebase(request.codebase_path)
 
-#     try:
-#         with open(request.file_path, "r", encoding="utf-8", errors="ignore") as f:
-#             content = f.read()
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Could not read file: {e}")
+    selected_file_context = ""
+    if request.selected_file and os.path.exists(request.selected_file):
+        content = read_file_safe(request.selected_file)
+        selected_file_context = f"""
+The user currently has this file selected/open:
+### Selected File: {os.path.basename(request.selected_file)}
+```
+{content[:5000]}
+```
+"""
 
-#     cache = load_cache()
-#     file_hash = get_file_hash(content)
+    prompt = f"""You are an expert code assistant helping a developer understand their codebase.
 
-#     if request.file_path in cache:
-#         if cache[request.file_path]["hash"] == file_hash:
-#             return {"summary": cache[request.file_path]["summary"], "cached": True}
+{selected_file_context}
 
-#     prompt = f"""Explain what this code file does in 2-3 simple sentences.
-# Be plain and direct, no jargon. Just explain its purpose and main job.
+Here is the full codebase:
+{codebase_context}
 
-# File: {os.path.basename(request.file_path)}
+User's question: {request.question}
 
-# Code:
-# {content[:3000]}"""
+Answer clearly and concisely. Reference specific file names and line numbers where relevant.
+"""
 
-#     try:
-#         response = client.models.generate_content(
-#             model="gemini-2.0-flash-lite",
-#             contents=prompt
-#         )
-#         summary = response.text
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Gemini API error: {e}")
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": "You are an expert code assistant."},
+                {"role": "user", "content": prompt}
+            ],
+            max_tokens=1024,
+        )
+        return {"reply": response.choices[0].message.content}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Groq API error: {e}")
 
-#     cache[request.file_path] = {
-#         "hash": file_hash,
-#         "summary": summary
-#     }
-#     save_cache(cache)
 
-#     return {"summary": summary, "cached": False}
-
-# @app.get("/api/models")
-# def list_models():
-#     models = client.models.list()
-#     return {"models": [m.name for m in models]}
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "provider": "groq"}
