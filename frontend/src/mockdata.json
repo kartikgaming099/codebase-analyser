@@ -19,6 +19,6 @@
   ],
   "edges": [
     { "id": "e1", "source": "src/main.py", "target": "src/utils.py" },
-    { "id": "e2", "source": "src/main.py", "target": "src/parser.py" }
+    { "id": "e2", "source": "src/parser.py", "target": "src/utils.py" }
   ]
 }

@@ -106,17 +106,27 @@ code {
 }
 
 .react-flow__controls-button {
-  background: #2d2d2d !important;
-  border: 1px solid #444 !important;
-  color: #e0e0e0 !important;
+  background: #61575700 !important;
+  border: 1px solid #534545 !important;
+  color: #161515 !important;
 }
 .react-flow__controls-button:hover {
-  background: #3c3c3c !important;
+  background: #131212 !important;
 }
 .react-flow__attribution {
   display: none; /* hides the "React Flow" watermark, optional */
 }
 
 .react-flow {
-  background: #2e2e2e;
+  background: #9c8d9c;
+}
+
+.react-flow__edge-path {
+  stroke-width: 1.5;
+}
+
+.react-flow__node.selected {
+  outline: 100px solid #f00707;
+  outline-offset: 2px;
+  border-radius: 8px;
 }

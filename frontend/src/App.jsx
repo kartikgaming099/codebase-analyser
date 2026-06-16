@@ -6,8 +6,9 @@ import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
 import { Background, Controls, BackgroundVariant } from 'reactflow'
+import FileNode from './components/FileNode';
 
-const nodetypes = {}
+const nodeTypes = {fileNode: FileNode}
 const edgetypes = {}
 
 export default function App() {
@@ -18,27 +19,19 @@ export default function App() {
   if (loading) return <div>Loading graph...</div>
   if (error) return <div>Error: {error}</div>
 
-  const styledEdges = edges.map(edge => ({
-    ...edge,
-    source: edge.target,
-    target: edge.source,
-    // type: 'smoothstep',
-    markerEnd: { type: MarkerType.ArrowClosed },
-    style: { stroke: '#f6f7f8', strokeWidth: 2 },
+  const styledEdges = edges.map((edge, i) => ({
+  ...edge,
+  source: edge.target,
+  target: edge.source,
+  // type: 'smoothstep',
+  markerEnd: { type: MarkerType.ArrowClosed, color: '#569cd6' },
+  style: { stroke: '#569cd6', strokeWidth: 1.5 },
+  pathOptions: { offset: 15 + (i % 3) * 10, borderRadius: 8 },
   }))
 
   const styledNodes = nodes.map(node => ({
     ...node,
-    style: {
-      background: '#252121',
-      color: '#e0e0e0',
-      border: '1px solid #faf8f7',
-      borderRadius: '8px',
-      padding: '10px 16px',
-      fontSize: '13px',
-      fontFamily: 'ui-monospace, "Cascadia Code", monospace',
-      boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-    }
+    type:'fileNode',
   }))
 
 
@@ -69,7 +62,7 @@ export default function App() {
         <ReactFlow
           nodes={styledNodes}
           edges={styledEdges}
-          nodetypes={nodetypes}
+          nodeTypes={nodeTypes}
           edgetypes={edgetypes}
           onNodeClick={handleNodeClick}
           defaultViewport={{ x: 100, y: 60, zoom: 1.4 }}
@@ -77,14 +70,14 @@ export default function App() {
           maxZoom={3}
          >
           <Background
-            variant={BackgroundVariant.Dots}
-            gap={20}
-            size={1}
-            color="#333" />
+            variant={BackgroundVariant.Cross}
+            gap={50}
+            size={1.5}
+            color="#2a2a2a" />
           <Controls
-            style={{
-              button: { background: '#2d2d2d', color: '#fff', border: '1px solid #444' }
-            }} />
+            // style={{
+            //   button: { background: '#c25959', color: '#914c4c', border: '1px solid #b81717' }}} 
+              />
         </ReactFlow>
       </div>
     </div>
