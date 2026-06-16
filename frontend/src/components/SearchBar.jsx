@@ -18,9 +18,27 @@ export default function SearchBar({ onSearch }) {
         value={url}
         onChange={e => setUrl(e.target.value)}
         placeholder="https://github.com/user/repo"
-        style={{ width: '320px', padding: '8px', borderRadius: '6px', border: '1px solid #ccc' }}
+        style={{
+          width: '280px',
+          padding: '6px 6px',
+          borderRadius: '6px',
+          border: '1px solid #30363d',
+          background: '#0d1117',
+          color: '#e6edf3',
+          fontSize: '13px',
+          fontFamily: 'monospace',
+          outline: 'none',
+        }}
       />
-      <button type="submit" style={{ padding: '8px 16px', borderRadius: '6px' }}>
+      <button type="submit" style={{
+        padding: '6px 14px',
+        borderRadius: '6px',
+        border: '1px solid #30363d',
+        background: '#21262d',
+        color: '#e6edf3',
+        fontSize: '13px',
+        cursor: 'pointer',
+      }}>
         Analyze
       </button>
     </form>

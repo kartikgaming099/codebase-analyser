@@ -1,24 +1,436 @@
 {
   "nodes": [
     {
-      "id": "src/main.py",
-      "data": { "label": "main.py", "loc": 120 },
-      "position": { "x": 100, "y": 100 }
-      
+      "id": "frontend",
+      "data": {
+        "label": "frontend/",
+        "loc": 0,
+        "path": "frontend",
+        "isFolder": true
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "style": {
+        "width": 560,
+        "height": 500
+      },
+      "type": "folderNode"
     },
     {
-      "id": "src/utils.py",
-      "data": { "label": "utils.py", "loc": 45 },
-      "position": { "x": 400, "y": 100 }
+      "id": "backend",
+      "data": {
+        "label": "backend/",
+        "loc": 0,
+        "path": "backend",
+        "isFolder": true
+      },
+      "position": {
+        "x": 640,
+        "y": 0
+      },
+      "style": {
+        "width": 560,
+        "height": 500
+      },
+      "type": "folderNode"
     },
     {
-      "id": "src/parser.py",
-      "data": { "label": "parser.py", "loc": 78 },
-      "position": { "x": 250, "y": 300 }
+      "id": "scripts",
+      "data": {
+        "label": "scripts/",
+        "loc": 0,
+        "path": "scripts",
+        "isFolder": true
+      },
+      "position": {
+        "x": 280,
+        "y": 580
+      },
+      "style": {
+        "width": 280,
+        "height": 340
+      },
+      "type": "folderNode"
+    },
+    {
+      "id": "frontend/src/main.jsx",
+      "data": {
+        "label": "main.jsx",
+        "loc": 18,
+        "path": "frontend/src/main.jsx"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/App.jsx",
+      "data": {
+        "label": "App.jsx",
+        "loc": 134,
+        "path": "frontend/src/App.jsx"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/components/FileNode.jsx",
+      "data": {
+        "label": "FileNode.jsx",
+        "loc": 89,
+        "path": "frontend/src/components/FileNode.jsx"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/components/SidePanel.jsx",
+      "data": {
+        "label": "SidePanel.jsx",
+        "loc": 67,
+        "path": "frontend/src/components/SidePanel.jsx"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/components/FolderNode.jsx",
+      "data": {
+        "label": "FolderNode.jsx",
+        "loc": 45,
+        "path": "frontend/src/components/FolderNode.jsx"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/hooks/useGraphData.js",
+      "data": {
+        "label": "useGraphData.js",
+        "loc": 55,
+        "path": "frontend/src/hooks/useGraphData.js"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/hooks/useAISummary.js",
+      "data": {
+        "label": "useAISummary.js",
+        "loc": 42,
+        "path": "frontend/src/hooks/useAISummary.js"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "frontend/src/utils/layoutGraph.js",
+      "data": {
+        "label": "layoutGraph.js",
+        "loc": 38,
+        "path": "frontend/src/utils/layoutGraph.js"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "frontend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/main.py",
+      "data": {
+        "label": "main.py",
+        "loc": 100,
+        "path": "backend/main.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/analyzer.py",
+      "data": {
+        "label": "analyzer.py",
+        "loc": 114,
+        "path": "backend/analyzer.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/parser.py",
+      "data": {
+        "label": "parser.py",
+        "loc": 78,
+        "path": "backend/parser.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/ai_service.py",
+      "data": {
+        "label": "ai_service.py",
+        "loc": 91,
+        "path": "backend/ai_service.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/cache.py",
+      "data": {
+        "label": "cache.py",
+        "loc": 44,
+        "path": "backend/cache.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/config.py",
+      "data": {
+        "label": "config.py",
+        "loc": 38,
+        "path": "backend/config.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/scanner.py",
+      "data": {
+        "label": "scanner.py",
+        "loc": 66,
+        "path": "backend/scanner.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "backend/metrics.py",
+      "data": {
+        "label": "metrics.py",
+        "loc": 53,
+        "path": "backend/metrics.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "backend",
+      "extent": "parent"
+    },
+    {
+      "id": "scripts/seed.py",
+      "data": {
+        "label": "seed.py",
+        "loc": 74,
+        "path": "scripts/seed.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "scripts",
+      "extent": "parent"
+    },
+    {
+      "id": "scripts/setup.py",
+      "data": {
+        "label": "setup.py",
+        "loc": 31,
+        "path": "scripts/setup.py"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parentId": "scripts",
+      "extent": "parent"
+    },
+    {
+      "id": "README.md",
+      "data": {
+        "label": "README.md",
+        "loc": 42,
+        "path": "README.md"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": ".env",
+      "data": {
+        "label": ".env",
+        "loc": 12,
+        "path": ".env"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
     }
   ],
   "edges": [
-    { "id": "e1", "source": "src/main.py", "target": "src/utils.py" },
-    { "id": "e2", "source": "src/parser.py", "target": "src/utils.py" }
+    {
+      "id": "e1",
+      "source": "frontend/src/main.jsx",
+      "target": "frontend/src/App.jsx"
+    },
+    {
+      "id": "e2",
+      "source": "frontend/src/App.jsx",
+      "target": "frontend/src/components/FileNode.jsx"
+    },
+    {
+      "id": "e3",
+      "source": "frontend/src/App.jsx",
+      "target": "frontend/src/components/SidePanel.jsx"
+    },
+    {
+      "id": "e4",
+      "source": "frontend/src/App.jsx",
+      "target": "frontend/src/components/FolderNode.jsx"
+    },
+    {
+      "id": "e5",
+      "source": "frontend/src/App.jsx",
+      "target": "frontend/src/hooks/useGraphData.js"
+    },
+    {
+      "id": "e6",
+      "source": "frontend/src/App.jsx",
+      "target": "frontend/src/hooks/useAISummary.js"
+    },
+    {
+      "id": "e7",
+      "source": "frontend/src/hooks/useGraphData.js",
+      "target": "frontend/src/utils/layoutGraph.js"
+    },
+    {
+      "id": "e8",
+      "source": "backend/main.py",
+      "target": "backend/analyzer.py"
+    },
+    {
+      "id": "e9",
+      "source": "backend/main.py",
+      "target": "backend/config.py"
+    },
+    {
+      "id": "e10",
+      "source": "backend/analyzer.py",
+      "target": "backend/parser.py"
+    },
+    {
+      "id": "e11",
+      "source": "backend/analyzer.py",
+      "target": "backend/scanner.py"
+    },
+    {
+      "id": "e12",
+      "source": "backend/analyzer.py",
+      "target": "backend/metrics.py"
+    },
+    {
+      "id": "e13",
+      "source": "backend/analyzer.py",
+      "target": "backend/ai_service.py"
+    },
+    {
+      "id": "e14",
+      "source": "backend/ai_service.py",
+      "target": "backend/cache.py"
+    },
+    {
+      "id": "e15",
+      "source": "backend/ai_service.py",
+      "target": "backend/config.py"
+    },
+    {
+      "id": "e16",
+      "source": "backend/scanner.py",
+      "target": "backend/config.py"
+    },
+    {
+      "id": "e17",
+      "source": "scripts/seed.py",
+      "target": "backend/config.py"
+    },
+    {
+      "id": "e18",
+      "source": "scripts/setup.py",
+      "target": "backend/config.py"
+    },
+    {
+      "id": "e19",
+      "source": "frontend/src/hooks/useGraphData.js",
+      "target": "backend/main.py"
+    },
+    {
+      "id": "e20",
+      "source": "frontend/src/hooks/useAISummary.js",
+      "target": "backend/main.py"
+    }
   ]
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import mockData from '../mockData.json'
+import { applyLayout } from '../utils/layoutGraph'
 
 const USE_MOCK = true
 
@@ -16,6 +17,9 @@ export function useGraphData() {
       if (USE_MOCK) {
         setNodes(mockData.nodes)
         setEdges(mockData.edges)
+        const laid = applyLayout(mockData.nodes, mockData.edges)
+        setNodes(laid)
+        setEdges(mockData.edges)
       } else {
         const response = await fetch('http://127.0.0.1:8000/api/graph', {
           method: 'POST',
@@ -25,8 +29,12 @@ export function useGraphData() {
         const data = await response.json()
         setNodes(data.nodes)
         setEdges(data.edges)
+        const laid = applyLayout(data.nodes, data.edges)
+        setNodes(laid)
+        setEdges(data.edges)
       }
     } catch (err) {
+      console.error('Graph load failed:', err)
       setError('Could not load graph data')
     } finally {
       setLoading(false)

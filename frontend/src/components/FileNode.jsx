@@ -1,58 +1,86 @@
-  import { Handle, Position } from 'reactflow'
-  export default function FileNode({ data }) {
-  console.log('NODE DATA:', data)
+import { Handle, Position } from 'reactflow'
 
-const EXTENSION_COLORS = {
-  py: '#3572A5',
-  js: '#f1e05a',
-  jsx: '#61dafb',
-  ts: '#3178c6',
-  json: '#cbcb41',
-  css: '#563d7c',
-  md: '#999999',
-  default: '#888888',
+const EXTENSION_CONFIG = {
+  py: { color: '#3572A5', accent: '#5294cf', icon: 'ti-brand-python' },
+  js: { color: '#f1e05a', accent: '#f5ec8a', icon: 'ti-brand-javascript' },
+  jsx: { color: '#61dafb', accent: '#9aeafc', icon: 'ti-components' },
+  ts: { color: '#3178c6', accent: '#5a9fd4', icon: 'ti-brand-typescript' },
+  json: { color: '#cbcb41', accent: '#e0e04a', icon: 'ti-braces' },
+  css: { color: '#563d7c', accent: '#7b5ab0', icon: 'ti-palette' },
+  md: { color: '#aaaaaa', accent: '#cccccc', icon: 'ti-markdown' },
+  default: { color: '#569cd6', accent: '#7ab4e0', icon: 'ti-file-code' },
 }
 
-const EXTENSION_ICONS = {
-  py: '🐍',
-  js: '📜',
-  jsx: '⚛️',
-  ts: '📘',
-  json: '🗂️',
-  css: '🎨',
-  md: '📄',
-  default: '📄',
+function getLocColor(loc) {
+  if (loc > 300) return '#e05252'
+  if (loc > 150) return '#e09a52'
+  if (loc > 75) return '#e0d252'
+  return '#52e07a'
 }
 
+export default function FileNode({ data, selected }) {
   const ext = data.label.split('.').pop()
-  const color = EXTENSION_COLORS[ext] || EXTENSION_COLORS.default
-  const icon = EXTENSION_ICONS[ext] || EXTENSION_ICONS.default
+  const config = EXTENSION_CONFIG[ext] || EXTENSION_CONFIG.default
+  const locColor = getLocColor(data.loc || 0)
 
   return (
     <div style={{
-      background: '#221c1cc7',
-      borderRadius: '8px',
-      border: '1px solid #14afcaf3',
-      borderLeft: `4px solid ${color}`,
-      minWidth: '160px',
-      boxShadow: '0 2px 8px rgba(22, 184, 248, 0.35)',
+      position: 'relative',
+      background: '#1a1a1a',
+      borderRadius: '10px',
+      border: `1px solid ${selected ? config.accent : '#333'}`,
+      borderTop: `3px solid ${config.color}`,
+      minWidth: '170px',
       fontFamily: 'ui-monospace, "Cascadia Code", monospace',
-      overflow: 'hidden',
-      opacity: 1 ,
+      outline: selected ? `0 0 0 2px ${config.color}40` : 'none',
+      boxShadow: selected
+        ? `0 0 0 2px ${config.color}40, 0 4px 20px rgba(0,0,0,0.5)`
+        : '0 2px 10px rgba(0,0,0,0.4)',
+      transition: 'all 0.15s ease',
     }}>
-      <Handle type="target" position={Position.Top} style={{ background: '#3f738d' }} />
+      <Handle
+        type="target"
+        position={Position.Top}
+        style={{ opacity: 0, pointerEvents: 'none' }}
+      />
 
-      <div style={{ padding: '8px 12px', background: '#d1d1d6f6'}}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#161414', fontSize: '13px', fontWeight: 500 }}>
-          <span>{icon}</span>
-          <span>{data.label}</span>
+      <div style={{ padding: '10px 14px' }}>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+          <i
+            className={`ti ${config.icon}`}
+            style={{ fontSize: '16px', color: config.color }}
+            aria-hidden="true"
+          />
+          <span style={{ color: '#e8e8e8', fontSize: '13px', fontWeight: 500 }}>
+            {data.label}
+          </span>
         </div>
-        <div style={{ marginTop: '4px', fontSize: '11px', color: '#1d2122' }}>
-          {data.loc} lines
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: '11px', color: '#666' }}>
+            {data.loc} lines
+          </span>
+          <span style={{
+            fontSize: '10px',
+            padding: '2px 6px',
+            borderRadius: '4px',
+            background: `${locColor}22`,
+            color: locColor,
+            border: `1px solid ${locColor}44`,
+          }}>
+            {data.loc > 300 ? 'large' : data.loc > 150 ? 'medium' : data.loc > 75 ? 'small' : 'tiny'}
+          </span>
         </div>
+
       </div>
 
-      <Handle type="source" position={Position.Bottom} style={{ background: '#3a74a3' }} />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        style={{ opacity: 0, pointerEvents: 'none' }}
+      />
+
     </div>
   )
 }

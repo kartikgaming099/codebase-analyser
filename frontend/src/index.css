@@ -105,28 +105,84 @@ code {
   background: var(--code-bg);
 }
 
+.react-flow__controls {
+  background: #161b22 !important;
+  border: 1px solid #30363d !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
 .react-flow__controls-button {
-  background: #61575700 !important;
-  border: 1px solid #534545 !important;
-  color: #161515 !important;
+  background: #161b22 !important;
+  border-bottom: 1px solid #30363d !important;
+  color: #8b949e !important;
+  fill: #8b949e !important;
 }
+
 .react-flow__controls-button:hover {
-  background: #131212 !important;
+  background: #21262d !important;
+  color: #e6edf3 !important;
+  fill: #e6edf3 !important;
 }
+
 .react-flow__attribution {
   display: none; /* hides the "React Flow" watermark, optional */
 }
 
 .react-flow {
-  background: #9c8d9c;
+  background-color: #32363b;
+  background-image:
+    linear-gradient(rgba(88, 166, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(88, 166, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(rgba(88, 166, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(88, 166, 255, 0.02) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
 }
 
-.react-flow__edge-path {
-  stroke-width: 1.5;
+.react-flow__edge {
+  z-index: 0;
+}
+
+.react-flow__edge.animated,
+.react-flow__edge[data-zindex="1000"] {
+  z-index: 1000 !important;
+}
+
+/* .react-flow__edge:hover .react-flow__edge-path {
+  stroke: #ffa657 !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 4px rgba(240, 136, 62, 0.6));
+} */
+
+.react-flow__edge-label {
+  pointer-events: none;
 }
 
 .react-flow__node.selected {
   outline: 100px solid #f00707;
   outline-offset: 2px;
   border-radius: 8px;
+}
+
+.react-flow__node:hover {
+  z-index: 2000 !important;
+  transform: scale(1.03);
+  transition: transform 0.1s ease;
+}
+
+.react-flow__node-fileNode {
+  z-index: 10 !important;
+}
+
+.react-flow__node-folderNode {
+  z-index: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.react-flow__handle {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
