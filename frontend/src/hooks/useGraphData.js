@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import mockData from '../mockData.json'
 import { applyLayout } from '../utils/layoutGraph'
 
-const USE_MOCK = true
+const USE_MOCK = false
 
 export function useGraphData() {
   const [nodes, setNodes] = useState([])

@@ -16,21 +16,18 @@ const nodeTypes = {
 const edgetypes = {}
 const edgesBySource = {}
 
-const [repoName, setRepoName] = useState('repo visualiser')
-
-function handleSearch(url) {
-  // extract repo name from URL like https://github.com/user/my-repo
-  const parts = url.replace(/\/$/, '').split('/')
-  const name = parts[parts.length - 1] || url
-  setRepoName(name)
-  loadGraph(url)
-}
-
-
 export default function App() {
   const { nodes, edges, loading, error, loadGraph } = useGraphData()
   const { summary, loadingSummary, summaryError, fetchSummary } = useAISummary()
   const [selectedFile, setSelectedFile] = useState(null)
+  const [repoName, setRepoName] = useState('repo visualiser')
+
+  function handleSearch(url) {
+    const parts = url.replace(/\/$/, '').split('/')
+    const name = parts[parts.length - 1] || url
+    setRepoName(name)
+    loadGraph(url)
+  }
 
   if (loading) return <div>Loading graph...</div>
   if (error) return <div>Error: {error}</div>
@@ -40,7 +37,7 @@ export default function App() {
     const targetFolder = edge.target.split('/')[0]
     const isCrossFolder = sourceFolder !== targetFolder
 
-    const sourceKey = edge.target  // (after swap, original target becomes source)
+    const sourceKey = edge.target
     edgesBySource[sourceKey] = (edgesBySource[sourceKey] || 0) + 1
     const siblingIndex = edgesBySource[sourceKey] - 1
 
@@ -48,7 +45,6 @@ export default function App() {
       ...edge,
       source: edge.target,
       target: edge.source,
-      // type: 'smoothstep',
       markerEnd: { type: MarkerType.ArrowClosed, color: isCrossFolder ? '#f0883e' : '#569cd6' },
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#569cd6',
@@ -65,7 +61,6 @@ export default function App() {
     type: node.data?.isFolder ? 'folderNode' : 'fileNode',
     zIndex: node.data?.isFolder ? 0 : 10,
   }))
-
 
   function handleNodeClick(_event, node) {
     setSelectedFile(node.id)
@@ -90,9 +85,9 @@ export default function App() {
         error={summaryError}
         onClose={() => setSelectedFile(null)}
       />
-      
+
       <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
-        
+
         <SearchBar onSearch={(url) => loadGraph(url)} />
 
         <ReactFlow
@@ -120,21 +115,7 @@ export default function App() {
             style={{ background: '#1a1a1a', border: '1px solid #333' }}
             maskColor="rgba(0,0,0,0.4)"
           />
-          {/* <Background */}
-          {/* // variant={BackgroundVariant.Cross}
-            // gap={50}
-            // size={1.5}
-            // color="#2a2a2a" /> */}
-          {/* <Background
-            variant={BackgroundVariant.Lines}
-            gap={32}
-            size={0.5}
-            color="#2a2a2a" 
-            /> */}
-          <Controls
-          // style={{
-          //   button: { background: '#c25959', color: '#914c4c', border: '1px solid #b81717' }}} 
-          />
+          <Controls />
         </ReactFlow>
       </div>
     </div>
