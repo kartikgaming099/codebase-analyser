@@ -15,6 +15,7 @@ const nodeTypes = {
 }
 const edgetypes = {}
 const edgesBySource = {}
+// const [repoName, setRepoName] = useState('repo visualiser')
 
 export default function App() {
   const { nodes, edges, loading, error, loadGraph } = useGraphData()
@@ -32,35 +33,44 @@ export default function App() {
   if (loading) return <div>Loading graph...</div>
   if (error) return <div>Error: {error}</div>
 
-  const styledEdges = edges.map((edge, i) => {
-    const sourceFolder = edge.source.split('/')[0]
-    const targetFolder = edge.target.split('/')[0]
-    const isCrossFolder = sourceFolder !== targetFolder
+  function getParentFolder(filePath) {
+    const parts = filePath.split('/')
+    return parts.slice(0, -1).join('/')
+  }
 
-    const sourceKey = edge.target
-    edgesBySource[sourceKey] = (edgesBySource[sourceKey] || 0) + 1
-    const siblingIndex = edgesBySource[sourceKey] - 1
+  const styledEdges = edges.map((edge, i) => {
+    const sourceParent = getParentFolder(edge.source)
+    const targetParent = getParentFolder(edge.target)
+    const isCrossFolder = sourceParent !== targetParent
 
     return {
       ...edge,
       source: edge.target,
       target: edge.source,
-      markerEnd: { type: MarkerType.ArrowClosed, color: isCrossFolder ? '#f0883e' : '#569cd6' },
+      // type: 'smoothstep',
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: isCrossFolder ? '#f0883e' : '#569cd6',
+      },
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#569cd6',
-        strokeWidth: isCrossFolder ? 2.5 : 1.5,
-        opacity: isCrossFolder ? 1 : 0.5,
+        strokeWidth: isCrossFolder ? 2 : 1.5,
+        opacity: isCrossFolder ? 0.9 : 0.6,
       },
-      zIndex: isCrossFolder ? 500 : 1,
-      pathOptions: { offset: (siblingIndex - 1) * 20, borderRadius: 8 },
+      zIndex: isCrossFolder ? 1000 : 1,
     }
   })
 
-  const styledNodes = nodes.map(node => ({
-    ...node,
-    type: node.data?.isFolder ? 'folderNode' : 'fileNode',
-    zIndex: node.data?.isFolder ? 0 : 10,
-  }))
+  const styledNodes = nodes.map(node => {
+    const isRootFolder = node.data?.isFolder && !node.parentId
+    return {
+      ...node,
+      type: node.data?.isFolder ? 'folderNode' : 'fileNode',
+      data: isRootFolder ? { ...node.data, label: repoName + '/' } : node.data,
+      zIndex: node.data?.isFolder ? 0 : 10,
+    }
+  })
+  console.log('STYLED NODES:', styledNodes)
 
   function handleNodeClick(_event, node) {
     setSelectedFile(node.id)
@@ -89,7 +99,7 @@ export default function App() {
       <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
 
         <SearchBar onSearch={(url) => loadGraph(url)} />
-
+         
         <ReactFlow
           nodes={styledNodes}
           edges={styledEdges}

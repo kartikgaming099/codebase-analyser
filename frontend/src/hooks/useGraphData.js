@@ -4,6 +4,18 @@ import { applyLayout } from '../utils/layoutGraph'
 
 const USE_MOCK = false
 
+function flattenRootWrapper(nodes) {
+  const rootFolders = nodes.filter(n => n.data?.isFolder && !n.parentId)
+
+  if (rootFolders.length !== 1) return nodes
+
+  const wrapper = rootFolders[0]
+
+  return nodes
+    .filter(n => n.id !== wrapper.id)
+    .map(n => n.parentId === wrapper.id ? { ...n, parentId: undefined } : n)
+}
+
 export function useGraphData() {
   const [nodes, setNodes] = useState([])
   const [edges, setEdges] = useState([])
@@ -27,10 +39,9 @@ export function useGraphData() {
           body: JSON.stringify({ path: target })  // ← reuse 'path' field, friend decides if it's also used for URLs
         })
         const data = await response.json()
-        setNodes(data.nodes)
-        setEdges(data.edges)
-        const laid = applyLayout(data.nodes, data.edges)
-        setNodes(laid)
+        const cleaned = flattenRootWrapper(data.nodes)
+        const laidOutNodes = applyLayout(cleaned, data.edges)
+        setNodes(laidOutNodes)
         setEdges(data.edges)
       }
     } catch (err) {

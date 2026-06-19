@@ -1,106 +1,118 @@
-import dagre from '@dagrejs/dagre'
-
 const NODE_WIDTH = 190
 const NODE_HEIGHT = 90
 const H_GAP = 30
 const V_GAP = 40
 const HEADER_OFFSET = 50
-const COLS = 2
+const FOLDER_PADDING = 30
+const FOLDERS_PER_ROW = 3
 
-function calcFolderSize(fileCount) {
-    const rows = Math.ceil(fileCount / COLS)
-    return {
-        width: COLS * (NODE_WIDTH + H_GAP) + 30,
-        height: HEADER_OFFSET + 20 + rows * (NODE_HEIGHT + V_GAP) + 30,
-    }
+function getColsForCount(count) {
+    if (count <= 4) return 2
+    if (count <= 12) return 3
+    return 4
 }
 
 export function applyLayout(nodes, edges) {
-    const folders = nodes.filter(n => n.data?.isFolder)
-    const fileNodes = nodes.filter(n => !n.data?.isFolder)
-
-    // --- Step 1: group files by folder ---
-    const byFolder = {}
-    fileNodes.forEach(node => {
-        const key = node.parentId || '__root__'
-        if (!byFolder[key]) byFolder[key] = []
-        byFolder[key].push(node)
+    const childrenOf = {}
+    nodes.forEach(n => {
+        const key = n.parentId || '__root__'
+        if (!childrenOf[key]) childrenOf[key] = []
+        childrenOf[key].push(n)
     })
 
-    // --- Step 2: use Dagre to position FOLDERS on canvas ---
-    const g = new dagre.graphlib.Graph()
-    g.setDefaultEdgeLabel(() => ({}))
-    g.setGraph({
-        rankdir: 'LR',   // left to right — frontend | backend | scripts
-        ranksep: 100,
-        nodesep: 60,
-        marginx: 60,
-        marginy: 60,
-    })
+    const positioned = {}
 
-    folders.forEach(folder => {
-        const fileCount = (byFolder[folder.id] || []).length
-        const size = calcFolderSize(fileCount)
-        g.setNode(folder.id, { width: size.width, height: size.height })
-    })
+    function layoutChildren(parentId) {
+        const children = childrenOf[parentId] || []
+        if (children.length === 0) return { width: 300, height: 150 }
 
-    // add folder-level edges (derived from cross-folder file edges)
-    edges.forEach(edge => {
-        const sourceFolder = edge.source.split('/')[0]
-        const targetFolder = edge.target.split('/')[0]
-        if (sourceFolder !== targetFolder &&
-            folders.find(f => f.id === sourceFolder) &&
-            folders.find(f => f.id === targetFolder)) {
-            try {
-                g.setEdge(sourceFolder, targetFolder)
-            } catch (e) { }
-        }
-    })
+        const subfolders = children.filter(c => c.data?.isFolder)
+        const files = children.filter(c => !c.data?.isFolder)
 
-    dagre.layout(g)
+        let cursorY = HEADER_OFFSET + FOLDER_PADDING
+        let maxWidth = 0
 
-    // --- Step 3: apply Dagre positions to folders + recalc their sizes ---
-    const updatedFolders = folders.map(folder => {
-        const pos = g.node(folder.id)
-        const fileCount = (byFolder[folder.id] || []).length
-        const size = calcFolderSize(fileCount)
-        return {
-            ...folder,
-            position: {
-                x: pos ? pos.x - size.width / 2 : folder.position.x,
-                y: pos ? pos.y - size.height / 2 : folder.position.y,
-            },
-            style: { ...folder.style, width: size.width, height: size.height },
-        }
-    })
+        subfolders.forEach(folder => {
+            const size = layoutChildren(folder.id)
+            positioned[folder.id] = {
+                ...folder,
+                position: { x: FOLDER_PADDING, y: cursorY },
+                style: { ...folder.style, width: size.width, height: size.height },
+            }
+            cursorY += size.height + V_GAP
+            maxWidth = Math.max(maxWidth, size.width + FOLDER_PADDING * 2)
+        })
 
-    // --- Step 4: grid layout for files inside each folder ---
-    const updatedFiles = []
-    Object.entries(byFolder).forEach(([_folderId, children]) => {
-        children.forEach((node, i) => {
+        const fileStartY = cursorY
+        const COLS = getColsForCount(files.length)
+
+        files.forEach((file, i) => {
             const col = i % COLS
             const row = Math.floor(i / COLS)
-            updatedFiles.push({
-                ...node,
+            positioned[file.id] = {
+                ...file,
                 position: {
-                    x: 30 + col * (NODE_WIDTH + H_GAP),
-                    y: HEADER_OFFSET + 20 + row * (NODE_HEIGHT + V_GAP),
+                    x: FOLDER_PADDING + col * (NODE_WIDTH + H_GAP),
+                    y: fileStartY + row * (NODE_HEIGHT + V_GAP),
                 }
-            })
-        })
-    })
-
-    const rootFiles = byFolder['__root__'] || []
-    const rootStartY = 80  // below the toolbar area
-    rootFiles.forEach((node, i) => {
-        updatedFiles.push({
-            ...node,
-            position: {
-                x: 60 + i * (NODE_WIDTH + H_GAP),
-                y: rootStartY,
             }
         })
+
+        const fileRows = Math.ceil(files.length / COLS)
+        const fileBlockHeight = fileRows > 0 ? fileRows * (NODE_HEIGHT + V_GAP) : 0
+        const totalHeight = fileStartY + fileBlockHeight + FOLDER_PADDING
+        const fileBlockWidth = COLS * (NODE_WIDTH + H_GAP) + FOLDER_PADDING * 2
+
+        return {
+            width: Math.max(maxWidth, fileBlockWidth, 320),
+            height: Math.max(totalHeight, 200),
+        }
+    }
+
+    const rootNodes = childrenOf['__root__'] || []
+    const rootFolders = rootNodes.filter(n => n.data?.isFolder)
+    const rootFiles = rootNodes.filter(n => !n.data?.isFolder)
+
+    // size every root folder first (recursive, innermost out)
+    const rootSizes = {}
+    rootFolders.forEach(folder => {
+        rootSizes[folder.id] = layoutChildren(folder.id)
     })
 
-    return [...updatedFolders, ...updatedFiles]
+    // place root folders in a FIXED-COLUMN grid (side by side, wraps after N per row)
+    // place root folders in a wrapping grid based on actual width used, not fixed count
+    const MAX_ROW_WIDTH = 2400
+    let cursorX = 0
+    let cursorY = 0
+    let rowMaxHeight = 0
+
+    rootFolders.forEach(folder => {
+        const size = rootSizes[folder.id]
+
+        if (cursorX > 0 && cursorX + size.width > MAX_ROW_WIDTH) {
+            cursorX = 0
+            cursorY += rowMaxHeight + 80
+            rowMaxHeight = 0
+        }
+
+        positioned[folder.id] = {
+            ...folder,
+            position: { x: cursorX, y: cursorY },
+            style: { ...folder.style, width: size.width, height: size.height },
+        }
+
+        cursorX += size.width + 80
+        rowMaxHeight = Math.max(rowMaxHeight, size.height)
+    })
+
+    // root-level loose files (e.g. README.md) — own row above everything
+    const rootFileY = -200
+    rootFiles.forEach((file, i) => {
+        positioned[file.id] = {
+            ...file,
+            position: { x: 60 + i * (NODE_WIDTH + H_GAP), y: rootFileY },
+        }
+    })
+
+    return nodes.map(n => positioned[n.id] || n)
 }
