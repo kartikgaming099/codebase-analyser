@@ -158,11 +158,11 @@ code {
   pointer-events: none;
 }
 
-.react-flow__node.selected {
+/* .react-flow__node.selected {
   outline: 100px solid #f00707;
   outline-offset: 2px;
   border-radius: 8px;
-}
+} */
 
 .react-flow__node:hover {
   z-index: 2000 !important;

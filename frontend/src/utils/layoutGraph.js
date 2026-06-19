@@ -69,50 +69,48 @@ export function applyLayout(nodes, edges) {
         }
     }
 
-    const rootNodes = childrenOf['__root__'] || []
-    const rootFolders = rootNodes.filter(n => n.data?.isFolder)
-    const rootFiles = rootNodes.filter(n => !n.data?.isFolder)
+const rootNodes = childrenOf['__root__'] || []
+  const rootFolders = rootNodes.filter(n => n.data?.isFolder)
+  const rootFiles = rootNodes.filter(n => !n.data?.isFolder)
 
-    // size every root folder first (recursive, innermost out)
-    const rootSizes = {}
-    rootFolders.forEach(folder => {
-        rootSizes[folder.id] = layoutChildren(folder.id)
-    })
+  // size every root folder first (recursive, innermost out)
+  const rootSizes = {}
+  rootFolders.forEach(folder => {
+    rootSizes[folder.id] = layoutChildren(folder.id)
+  })
 
-    // place root folders in a FIXED-COLUMN grid (side by side, wraps after N per row)
-    // place root folders in a wrapping grid based on actual width used, not fixed count
-    const MAX_ROW_WIDTH = 2400
-    let cursorX = 0
-    let cursorY = 0
-    let rowMaxHeight = 0
+  // treat root FILES as small fixed-size "items" alongside folders
+  const ROOT_FILE_SIZE = { width: NODE_WIDTH*1.5, height: NODE_HEIGHT }
 
-    rootFolders.forEach(folder => {
-        const size = rootSizes[folder.id]
+  // combine folders + files into one list, folders first then files
+  // (or interleave however you like — folders-first looks cleaner)
+  const rootItems = [
+    ...rootFolders.map(f => ({ node: f, size: rootSizes[f.id], isFolder: true })),
+    ...rootFiles.map(f => ({ node: f, size: ROOT_FILE_SIZE, isFolder: false })),
+  ]
 
-        if (cursorX > 0 && cursorX + size.width > MAX_ROW_WIDTH) {
-            cursorX = 0
-            cursorY += rowMaxHeight + 80
-            rowMaxHeight = 0
-        }
+  // place them together in ONE wrapping grid, files align to folder top edge
+  const MAX_ROW_WIDTH = 2400
+  let cursorX = 0
+  let cursorY = 0
+  let rowMaxHeight = 0
 
-        positioned[folder.id] = {
-            ...folder,
-            position: { x: cursorX, y: cursorY },
-            style: { ...folder.style, width: size.width, height: size.height },
-        }
+  rootItems.forEach(({ node, size, isFolder }) => {
+    if (cursorX > 0 && cursorX + size.width > MAX_ROW_WIDTH) {
+      cursorX = 0
+      cursorY += rowMaxHeight + 80
+      rowMaxHeight = 0
+    }
 
-        cursorX += size.width + 80
-        rowMaxHeight = Math.max(rowMaxHeight, size.height)
-    })
+    positioned[node.id] = {
+      ...node,
+      position: { x: cursorX, y: cursorY },
+      ...(isFolder ? { style: { ...node.style, width: size.width, height: size.height } } : {}),
+    }
 
-    // root-level loose files (e.g. README.md) — own row above everything
-    const rootFileY = -200
-    rootFiles.forEach((file, i) => {
-        positioned[file.id] = {
-            ...file,
-            position: { x: 60 + i * (NODE_WIDTH + H_GAP), y: rootFileY },
-        }
-    })
+    cursorX += size.width + 80
+    rowMaxHeight = Math.max(rowMaxHeight, size.height)
+  })
 
     return nodes.map(n => positioned[n.id] || n)
 }

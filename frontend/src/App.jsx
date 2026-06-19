@@ -1,21 +1,55 @@
-import ReactFlow, { MarkerType } from 'reactflow'
+import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
-import { Background, Controls, BackgroundVariant, MiniMap } from 'reactflow'
-import FileNode from './components/FileNode';
+import FileNode from './components/FileNode'
 import FolderNode from './components/FolderNode'
 
 const nodeTypes = {
   fileNode: FileNode,
-  folderNode: FolderNode
+  folderNode: FolderNode,
 }
-const edgetypes = {}
-const edgesBySource = {}
-// const [repoName, setRepoName] = useState('repo visualiser')
+const edgeTypes = {}
+
+function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
+  const { fitView } = useReactFlow()
+
+  useEffect(() => {
+    if (styledNodes.length > 0) {
+      const timer = setTimeout(() => {
+        fitView({ padding: 0.08, maxZoom: 0.7, duration: 400 })
+      }, 50)
+      return () => clearTimeout(timer)
+    }
+  }, [styledNodes, fitView])
+
+  return (
+    <ReactFlow
+      nodes={styledNodes}
+      edges={styledEdges}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      onNodeClick={onNodeClick}
+      minZoom={0.1}
+      maxZoom={2}
+    >
+      <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
+      <Controls />
+      <MiniMap
+        nodeColor={(node) => {
+          const ext = node.data?.label?.split('.').pop()
+          const colors = { py: '#3572A5', js: '#f1e05a', jsx: '#61dafb', ts: '#3178c6' }
+          return colors[ext] || '#569cd6'
+        }}
+        style={{ background: '#1a1a1a', border: '1px solid #333' }}
+        maskColor="rgba(0,0,0,0.4)"
+      />
+    </ReactFlow>
+  )
+}
 
 export default function App() {
   const { nodes, edges, loading, error, loadGraph } = useGraphData()
@@ -30,15 +64,20 @@ export default function App() {
     loadGraph(url)
   }
 
-  if (loading) return <div>Loading graph...</div>
-  if (error) return <div>Error: {error}</div>
-
   function getParentFolder(filePath) {
     const parts = filePath.split('/')
     return parts.slice(0, -1).join('/')
   }
 
-  const styledEdges = edges.map((edge, i) => {
+  function handleNodeClick(_event, node) {
+    setSelectedFile(node.id)
+    fetchSummary(node.id)
+  }
+
+  if (loading) return <div>Loading graph...</div>
+  if (error) return <div>Error: {error}</div>
+
+  const styledEdges = edges.map((edge) => {
     const sourceParent = getParentFolder(edge.source)
     const targetParent = getParentFolder(edge.target)
     const isCrossFolder = sourceParent !== targetParent
@@ -47,7 +86,6 @@ export default function App() {
       ...edge,
       source: edge.target,
       target: edge.source,
-      // type: 'smoothstep',
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color: isCrossFolder ? '#f0883e' : '#569cd6',
@@ -61,21 +99,15 @@ export default function App() {
     }
   })
 
-  const styledNodes = nodes.map(node => {
-    const isRootFolder = node.data?.isFolder && !node.parentId
-    return {
-      ...node,
-      type: node.data?.isFolder ? 'folderNode' : 'fileNode',
-      data: isRootFolder ? { ...node.data, label: repoName + '/' } : node.data,
-      zIndex: node.data?.isFolder ? 0 : 10,
-    }
-  })
-  console.log('STYLED NODES:', styledNodes)
-
-  function handleNodeClick(_event, node) {
-    setSelectedFile(node.id)
-    fetchSummary(node.id)
-  }
+  const styledNodes = nodes.map(node => ({
+    ...node,
+    type: node.data?.isFolder ? 'folderNode' : 'fileNode',
+    data: {
+      ...node.data,
+      isRootFile: !node.data?.isFolder && !node.parentId,
+    },
+    zIndex: node.data?.isFolder ? 0 : 10,
+  }))
 
   return (
     <div style={{
@@ -97,36 +129,15 @@ export default function App() {
       />
 
       <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
+        <SearchBar onSearch={handleSearch} />
 
-        <SearchBar onSearch={(url) => loadGraph(url)} />
-         
-        <ReactFlow
-          nodes={styledNodes}
-          edges={styledEdges}
-          nodeTypes={nodeTypes}
-          edgetypes={edgetypes}
-          onNodeClick={handleNodeClick}
-          fitView
-          fitViewOptions={{
-            padding: 0.15,
-            minZoom: 0.4,
-            maxZoom: 0.85,
-          }}
-          minZoom={0.1}
-          maxZoom={2}
-        >
-
-          <MiniMap
-            nodeColor={(node) => {
-              const ext = node.data?.label?.split('.').pop()
-              const colors = { py: '#3572A5', js: '#f1e05a', jsx: '#61dafb', ts: '#3178c6' }
-              return colors[ext] || '#569cd6'
-            }}
-            style={{ background: '#1a1a1a', border: '1px solid #333' }}
-            maskColor="rgba(0,0,0,0.4)"
+        <ReactFlowProvider>
+          <GraphCanvas
+            styledNodes={styledNodes}
+            styledEdges={styledEdges}
+            onNodeClick={handleNodeClick}
           />
-          <Controls />
-        </ReactFlow>
+        </ReactFlowProvider>
       </div>
     </div>
   )
