@@ -23,8 +23,8 @@ export default function SidePanel({ selectedFile, summary, loading, error, onClo
         {loading && (
           <p style={{ color: '#666', fontSize: '13px' }}>Analyzing...</p>
         )}
-        {error && <p style={{ color: '#e05252', fontSize: '13px' }}>{error}</p>}
-        {summary && <p style={{ color: '#ccc', fontSize: '13px', lineHeight: '1.6' }}>{summary}</p>}
+        {error && <p style={{ color: '#e05252', fontSize: '13px',fontFamily:"monospace" }}>{error}</p>}
+        {summary && <p style={{ color: '#ccc', fontSize: '13px', lineHeight: '1.6', fontFamily:"monospace" }}>{summary}</p>}
       </div>
     </div>
   )

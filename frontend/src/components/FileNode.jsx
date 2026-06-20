@@ -36,6 +36,7 @@ export default function FileNode({ data, selected }) {
       boxShadow: selected
         ? `0 0 0 2px ${config.color}40, 0 4px 20px rgba(0,0,0,0.5)`
         : '0 2px 10px rgba(0,0,0,0.4)',
+      opacity:data.dimmed?0.25:1,
       transition: 'all 0.15s ease',
     }}>
       <Handle type="target" position={Position.Top} style={{ opacity: 0, pointerEvents: 'none' }} />
@@ -53,12 +54,13 @@ export default function FileNode({ data, selected }) {
             {data.loc} lines
           </span>
           <span style={{
-            fontSize: `${10 * scale}px`,
+            fontSize: `${12 * scale}px`,
             padding: `${2 * scale}px ${6 * scale}px`,
             borderRadius: '4px',
             background: `${locColor}22`,
             color: locColor,
             border: `1px solid ${locColor}44`,
+            textShadow: '0 1px 2px rgba(0,0,0,0.5)',
           }}>
             {data.loc > 300 ? 'large' : data.loc > 150 ? 'medium' : data.loc > 75 ? 'small' : 'tiny'}
           </span>

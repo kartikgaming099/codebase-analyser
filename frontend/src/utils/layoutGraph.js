@@ -32,16 +32,36 @@ export function applyLayout(nodes, edges) {
         let cursorY = HEADER_OFFSET + FOLDER_PADDING
         let maxWidth = 0
 
+        const SUBFOLDER_MAX_ROW_WIDTH = 2400
+
+        let subCursorX = FOLDER_PADDING
+        let subRowMaxHeight = 0
+        let subfolderBlockHeight = 0
+
         subfolders.forEach(folder => {
             const size = layoutChildren(folder.id)
+
+            if (subCursorX > FOLDER_PADDING && subCursorX + size.width > SUBFOLDER_MAX_ROW_WIDTH) {
+                subCursorX = FOLDER_PADDING
+                cursorY += subRowMaxHeight + V_GAP
+                subfolderBlockHeight += subRowMaxHeight + V_GAP
+                subRowMaxHeight = 0
+            }
+
             positioned[folder.id] = {
                 ...folder,
-                position: { x: FOLDER_PADDING, y: cursorY },
+                position: { x: subCursorX, y: cursorY },
                 style: { ...folder.style, width: size.width, height: size.height },
             }
-            cursorY += size.height + V_GAP
-            maxWidth = Math.max(maxWidth, size.width + FOLDER_PADDING * 2)
+
+            subCursorX += size.width + H_GAP
+            subRowMaxHeight = Math.max(subRowMaxHeight, size.height)
+            maxWidth = Math.max(maxWidth, subCursorX + FOLDER_PADDING)
         })
+
+        if (subfolders.length > 0) {
+            cursorY += subRowMaxHeight + V_GAP
+        }
 
         const fileStartY = cursorY
         const COLS = getColsForCount(files.length)
@@ -69,48 +89,48 @@ export function applyLayout(nodes, edges) {
         }
     }
 
-const rootNodes = childrenOf['__root__'] || []
-  const rootFolders = rootNodes.filter(n => n.data?.isFolder)
-  const rootFiles = rootNodes.filter(n => !n.data?.isFolder)
+    const rootNodes = childrenOf['__root__'] || []
+    const rootFolders = rootNodes.filter(n => n.data?.isFolder)
+    const rootFiles = rootNodes.filter(n => !n.data?.isFolder)
 
-  // size every root folder first (recursive, innermost out)
-  const rootSizes = {}
-  rootFolders.forEach(folder => {
-    rootSizes[folder.id] = layoutChildren(folder.id)
-  })
+    // size every root folder first (recursive, innermost out)
+    const rootSizes = {}
+    rootFolders.forEach(folder => {
+        rootSizes[folder.id] = layoutChildren(folder.id)
+    })
 
-  // treat root FILES as small fixed-size "items" alongside folders
-  const ROOT_FILE_SIZE = { width: NODE_WIDTH*1.5, height: NODE_HEIGHT }
+    // treat root FILES as small fixed-size "items" alongside folders
+    const ROOT_FILE_SIZE = { width: NODE_WIDTH * 1.5, height: NODE_HEIGHT }
 
-  // combine folders + files into one list, folders first then files
-  // (or interleave however you like — folders-first looks cleaner)
-  const rootItems = [
-    ...rootFolders.map(f => ({ node: f, size: rootSizes[f.id], isFolder: true })),
-    ...rootFiles.map(f => ({ node: f, size: ROOT_FILE_SIZE, isFolder: false })),
-  ]
+    // combine folders + files into one list, folders first then files
+    // (or interleave however you like — folders-first looks cleaner)
+    const rootItems = [
+        ...rootFolders.map(f => ({ node: f, size: rootSizes[f.id], isFolder: true })),
+        ...rootFiles.map(f => ({ node: f, size: ROOT_FILE_SIZE, isFolder: false })),
+    ]
 
-  // place them together in ONE wrapping grid, files align to folder top edge
-  const MAX_ROW_WIDTH = 2400
-  let cursorX = 0
-  let cursorY = 0
-  let rowMaxHeight = 0
+    // place them together in ONE wrapping grid, files align to folder top edge
+    const MAX_ROW_WIDTH = 2400
+    let cursorX = 0
+    let cursorY = 0
+    let rowMaxHeight = 0
 
-  rootItems.forEach(({ node, size, isFolder }) => {
-    if (cursorX > 0 && cursorX + size.width > MAX_ROW_WIDTH) {
-      cursorX = 0
-      cursorY += rowMaxHeight + 80
-      rowMaxHeight = 0
-    }
+    rootItems.forEach(({ node, size, isFolder }) => {
+        if (cursorX > 0 && cursorX + size.width > MAX_ROW_WIDTH) {
+            cursorX = 0
+            cursorY += rowMaxHeight + 80
+            rowMaxHeight = 0
+        }
 
-    positioned[node.id] = {
-      ...node,
-      position: { x: cursorX, y: cursorY },
-      ...(isFolder ? { style: { ...node.style, width: size.width, height: size.height } } : {}),
-    }
+        positioned[node.id] = {
+            ...node,
+            position: { x: cursorX, y: cursorY },
+            ...(isFolder ? { style: { ...node.style, width: size.width, height: size.height } } : {}),
+        }
 
-    cursorX += size.width + 80
-    rowMaxHeight = Math.max(rowMaxHeight, size.height)
-  })
+        cursorX += size.width + 80
+        rowMaxHeight = Math.max(rowMaxHeight, size.height)
+    })
 
     return nodes.map(n => positioned[n.id] || n)
 }

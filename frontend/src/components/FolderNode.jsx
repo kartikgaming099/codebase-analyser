@@ -34,10 +34,11 @@ export default function FolderNode({ data }) {
         />
         <span style={{
           color: hovered ? '#e6edf3' : '#8b949e',
-          fontSize: '13px',
-          fontWeight: 500,
+          fontSize: '14px',
+          fontWeight: 600,
           fontFamily: 'ui-monospace, monospace',
           transition: 'color 0.2s ease',
+          textShadow: '0 1px 2px rgba(0,0,0,0.5)',
         }}>
           {data.label}
         </span>
