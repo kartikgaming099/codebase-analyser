@@ -6,7 +6,7 @@ def normalize_path(path):
 
 CODE_EXTENSIONS = (".py", ".c", ".cpp", ".h", ".js", ".jsx", ".ts", ".tsx", ".css", ".html", ".json")
 
-def analyze_directory(path):
+def analyze_directory(path, display_name=None):
     nodes = []
     edges = []
     edge_counter = 0
@@ -23,9 +23,8 @@ def analyze_directory(path):
                 relative_path = normalize_path(os.path.relpath(full_path, path))
                 file_data.append((relative_path, full_path, file))
 
-    root_name = os.path.basename(os.path.normpath(path)) or "root"
+    root_name = display_name or (os.path.basename(os.path.normpath(path)) or "root")
 
-    # --- Build full folder tree (every intermediate directory) ---
     all_folders = {}
     folder_parent = {}
 
@@ -39,7 +38,6 @@ def analyze_directory(path):
                     folder_parent[fp] = parent
                     all_folders[fp] = 0
 
-    # --- Count direct children (files + subfolders) per folder, for sizing ---
     direct_child_count = {root_name: 0}
     for folder_id, parent in folder_parent.items():
         direct_child_count[parent] = direct_child_count.get(parent, 0) + 1
@@ -48,7 +46,6 @@ def analyze_directory(path):
         key = "/".join(parts[:-1]) if len(parts) > 1 else root_name
         direct_child_count[key] = direct_child_count.get(key, 0) + 1
 
-    # --- Root folder node (the synthetic outer cover) ---
     root_count = direct_child_count.get(root_name, 0)
     root_rows = (root_count + 1) // 2
     nodes.append({
@@ -59,7 +56,6 @@ def analyze_directory(path):
         "type": "folderNode"
     })
 
-    # --- Folder nodes (sorted so parents are created before children) ---
     for folder_id in sorted(all_folders.keys(), key=lambda f: f.count("/")):
         count = direct_child_count.get(folder_id, 0)
         rows = (count + 1) // 2
@@ -76,7 +72,6 @@ def analyze_directory(path):
             "extent": "parent"
         })
 
-    # --- File nodes ---
     for relative_path, full_path, file in file_data:
         try:
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -94,7 +89,6 @@ def analyze_directory(path):
             "extent": "parent"
         })
 
-    # --- Build module lookup for import resolution ---
     known_modules = {}
     for relative_path, _, file in file_data:
         module_name = re.sub(r'\.(py|c|cpp|h|js|jsx|ts|tsx)$', '', file)
@@ -106,7 +100,6 @@ def analyze_directory(path):
     known_paths = {normalize_path(rp) for rp, _, _ in file_data}
     seen_edges = set()
 
-    # --- Parse imports / includes and build edges ---
     for relative_path, full_path, _ in file_data:
         try:
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
