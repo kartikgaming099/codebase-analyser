@@ -7,6 +7,7 @@ import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
 import FileNode from './components/FileNode'
 import FolderNode from './components/FolderNode'
+import WelcomeScreen from './components/WelcomeScreen'
 
 const nodeTypes = {
   fileNode: FileNode,
@@ -52,11 +53,19 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
 }
 
 export default function App() {
-  const { nodes, edges, loading, error, loadGraph } = useGraphData()
+  const { nodes, edges, loading, error, loadGraph, hasSearched } = useGraphData()
   const { summary, loadingSummary, summaryError, fetchSummary } = useAISummary()
   const [selectedFile, setSelectedFile] = useState(null)
   const [repoName, setRepoName] = useState('repo visualiser')
 
+  useEffect(() => {
+    const savedUrl = localStorage.getItem('repo-visualiser-last-url')
+    if (savedUrl) {
+      const parts = savedUrl.replace(/\/$/, '').split('/')
+      const name = parts[parts.length - 1] || savedUrl
+      setRepoName(name)
+    }
+  }, [])
   function handleSearch(url) {
     const parts = url.replace(/\/$/, '').split('/')
     const name = parts[parts.length - 1] || url
@@ -108,29 +117,109 @@ export default function App() {
     },
     zIndex: node.data?.isFolder ? 0 : 10,
   }))
-
+  console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      width: '100vw',
-      height: '100vh',
-      display: 'flex',
-      flexDirection: 'row',
-      background: '#0d1117',
-    }}>
-      <SidePanel
-        selectedFile={selectedFile}
-        summary={summary}
-        loading={loadingSummary}
-        error={summaryError}
-        onClose={() => setSelectedFile(null)}
-      />
+  <div style={{
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    width: '100vw',
+    height: '100vh',
+    display: 'flex',
+    flexDirection: 'row',
+    background: '#0d1117',
+  }}>
 
-      <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
+    <SidePanel
+      selectedFile={selectedFile}
+      summary={summary}
+      loading={loadingSummary}
+      error={summaryError}
+      onClose={() => setSelectedFile(null)}
+    />
+
+    <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
+      
+      <div style={{
+        position: 'absolute',
+        top: 16,
+        left: 16,
+        zIndex: 20,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        flexWrap: 'nowrap',
+      }}>
         <SearchBar onSearch={handleSearch} />
 
+        <button
+          onClick={() => {
+            localStorage.removeItem('repo-visualiser-last-url')
+            window.location.reload()
+          }}
+          style={{
+            fontSize: '11px',
+            padding: '4px 10px',
+            borderRadius: '6px',
+            border: '1px solid #30363d',
+            background: 'transparent',
+            color: '#8b949e',
+            cursor: 'pointer',
+            fontFamily: 'monospace',
+            height: '34px',
+          }}
+        >
+          Clear
+        </button>
+      </div>
+
+      {!hasSearched && !loading && (
+        <div style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          fontFamily: 'ui-monospace, monospace',
+        }}>
+          <i className="ti ti-git-branch" style={{ fontSize: '40px', color: '#30363d' }} aria-hidden="true" />
+          <p style={{ color: '#8b949e', fontSize: '14px' }}>
+            Paste a GitHub repository URL above to visualize its structure
+          </p>
+        </div>
+      )}
+
+      {loading && (
+        <div style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#8b949e',
+          fontFamily: 'monospace',
+        }}>
+          Analyzing repository...
+        </div>
+      )}
+
+      {hasSearched && !loading && error && (
+        <div style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#e05252',
+          fontFamily: 'monospace',
+        }}>
+          Error: {error}
+        </div>
+      )}
+
+      {hasSearched && !loading && !error && nodes.length > 0 && (
         <ReactFlowProvider>
           <GraphCanvas
             styledNodes={styledNodes}
@@ -138,7 +227,23 @@ export default function App() {
             onNodeClick={handleNodeClick}
           />
         </ReactFlowProvider>
-      </div>
+      )}
+
+      {hasSearched && !loading && !error && nodes.length === 0 && (
+        <div style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#8b949e',
+          fontFamily: 'monospace',
+        }}>
+          No files found in this repository.
+        </div>
+      )}
+
     </div>
-  )
+  </div>
+)
 }

@@ -10,8 +10,8 @@ export default function SearchBar({ onSearch }) {
 
   return (
     <form onSubmit={handleSubmit} style={{
-      position: 'absolute', top: 16, left: 16, zIndex: 10,
-      display: 'flex', gap: '8px'
+      // position: 'absolute', top: 16, left: 16, zIndex: 10,
+      // display: 'flex', gap: '8px'
     }}>
       <input
         type="text"

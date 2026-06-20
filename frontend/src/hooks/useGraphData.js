@@ -1,48 +1,52 @@
-import { useState, useEffect, useCallback } from 'react'
-import mockData from '../mockData.json'
+import { useState, useCallback, useEffect } from 'react'
 import { applyLayout } from '../utils/layoutGraph'
-
-const USE_MOCK = false
 
 function flattenRootWrapper(nodes) {
   const rootFolders = nodes.filter(n => n.data?.isFolder && !n.parentId)
-
   if (rootFolders.length !== 1) return nodes
-
   const wrapper = rootFolders[0]
-
   return nodes
     .filter(n => n.id !== wrapper.id)
     .map(n => n.parentId === wrapper.id ? { ...n, parentId: undefined } : n)
 }
 
+const STORAGE_KEY = 'repo-visualiser-last-url'
+
 export function useGraphData() {
   const [nodes, setNodes] = useState([])
   const [edges, setEdges] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [hasSearched, setHasSearched] = useState(false)
 
-  const loadGraph = useCallback(async (target = '.') => {
+  const loadGraph = useCallback(async (target, persist = true) => {
+    if (!target) return
+
     setLoading(true)
     setError(null)
+    setHasSearched(true)
+
     try {
-      if (USE_MOCK) {
-        setNodes(mockData.nodes)
-        setEdges(mockData.edges)
-        const laid = applyLayout(mockData.nodes, mockData.edges)
-        setNodes(laid)
-        setEdges(mockData.edges)
-      } else {
-        const response = await fetch('http://127.0.0.1:8000/api/graph', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: target })  // ← reuse 'path' field, friend decides if it's also used for URLs
-        })
-        const data = await response.json()
-        const cleaned = flattenRootWrapper(data.nodes)
-        const laidOutNodes = applyLayout(cleaned, data.edges)
-        setNodes(laidOutNodes)
-        setEdges(data.edges)
+      const response = await fetch('http://127.0.0.1:8000/api/graph', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: target })
+      })
+
+      const data = await response.json()
+      console.log('RAW BACKEND DATA:', data)
+      console.log('RAW NODE COUNT:', data.nodes?.length)
+
+      const cleaned = flattenRootWrapper(data.nodes)
+      console.log('CLEANED NODE COUNT:', cleaned?.length)
+
+      const laidOutNodes = applyLayout(cleaned, data.edges)
+      console.log('LAID OUT NODE COUNT:', laidOutNodes?.length)
+      setNodes(laidOutNodes)
+      setEdges(data.edges)
+
+      if (persist) {
+        localStorage.setItem(STORAGE_KEY, target)
       }
     } catch (err) {
       console.error('Graph load failed:', err)
@@ -52,9 +56,13 @@ export function useGraphData() {
     }
   }, [])
 
+  // on first mount, check if there's a saved URL and auto-load it
   useEffect(() => {
-    loadGraph()  // load default on first render
+    const savedUrl = localStorage.getItem(STORAGE_KEY)
+    if (savedUrl) {
+      loadGraph(savedUrl, false)  // false = don't re-save, it's already saved
+    }
   }, [loadGraph])
 
-  return { nodes, edges, loading, error, loadGraph }
+  return { nodes, edges, loading, error, loadGraph, hasSearched }
 }
