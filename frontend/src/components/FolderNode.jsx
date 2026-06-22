@@ -12,7 +12,7 @@ export default function FolderNode({ data }) {
         height: '100%',
         borderRadius: '12px',
         border: hovered ? '1px solid #58a6ff62' : '1px solid #30363d',
-        background: hovered ? 'rgba(145, 148, 153, 0.2)' : 'rgba(22, 27, 34, 0.85)',
+        background: hovered ? 'rgba(145, 148, 153, 0.2)' : 'rgba(22, 27, 34, 0.5)',
         transition: 'border 0.2s ease, background 0.2s ease',
         boxShadow: hovered ? '0 0 0 2px rgba(88,166,255,0.15), 0 4px 20px rgba(0,0,0,0.4)' : 'none',
       }}
@@ -23,7 +23,7 @@ export default function FolderNode({ data }) {
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        background: hovered ? 'rgba(31, 41, 55, 0.98)' : 'rgba(33, 38, 45, 0.95)',
+        background: hovered ? 'rgba(31, 41, 55, 0.95)' : 'rgba(33, 38, 45, 0.95)',
         borderRadius: '12px 12px 0 0',
         transition: 'all 0.2s ease',
       }}>

@@ -1,55 +1,3 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -59,50 +7,6 @@
 html, body, #root {
   width: 100%;
   height: 100%;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
 
 .react-flow__controls {
@@ -126,11 +30,11 @@ code {
 }
 
 .react-flow__attribution {
-  display: none; /* hides the "React Flow" watermark, optional */
+  display: none;
 }
 
 .react-flow {
-  background-color: #32363b;
+  background-color: #0d1117;
   background-image:
     linear-gradient(rgba(88, 166, 255, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(88, 166, 255, 0.05) 1px, transparent 1px),
@@ -139,50 +43,15 @@ code {
   background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
 }
 
-.react-flow__edge {
-  z-index: 0;
+.react-flow__node-folderNode:hover {
+  filter: none !important;
 }
-
-.react-flow__edge.animated,
-.react-flow__edge[data-zindex="1000"] {
-  z-index: 1000 !important;
-}
-
-/* .react-flow__edge:hover .react-flow__edge-path {
-  stroke: #ffa657 !important;
-  stroke-width: 3 !important;
-  filter: drop-shadow(0 0 4px rgba(240, 136, 62, 0.6));
-} */
-
-.react-flow__edge-label {
-  pointer-events: none;
-}
-
-/* .react-flow__node.selected {
-  outline: 100px solid #f00707;
-  outline-offset: 2px;
-  border-radius: 8px;
-} */
 
 .react-flow__node:hover {
-  z-index: 2000 !important;
-  transform: scale(1.03);
-  transition: transform 0.1s ease;
+  filter: none !important;
 }
 
-.react-flow__node-fileNode {
-  z-index: 10 !important;
+.react-flow__edge .react-flow__edge-path {
+  transition: opacity 0.15s ease, stroke-width 0.15s ease;
 }
 
-.react-flow__node-folderNode {
-  z-index: 0 !important;
-  background: transparent !important;
-  padding: 0 !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-.react-flow__handle {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}

@@ -1,7 +1,7 @@
-import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow'
+import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow, useEdgesState, useNodesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
@@ -15,41 +15,127 @@ const nodeTypes = {
 }
 const edgeTypes = {}
 
-function GraphCanvas({ styledNodes, styledEdges, onNodeClick, onPaneClick }) {
+function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
   const { fitView } = useReactFlow()
+  const rfRef = useRef(null)
 
   useEffect(() => {
     if (styledNodes.length > 0) {
       const timer = setTimeout(() => {
-        fitView({ padding: 0.08, minZoom: 0.5, maxZoom: 0.6, duration: 400 })
+        fitView({ padding: 0.08, minZoom: 0.5, maxZoom: 1.1, duration: 400 })
       }, 50)
       return () => clearTimeout(timer)
     }
-  }, [styledNodes, fitView])
+  }, [styledNodes.length, fitView])
+
+  function handleMouseEnter(_event, node) {
+    if (node.data?.isFolder) return  // skip folders entirely
+
+    const container = rfRef.current
+    if (!container) return
+    const nodeId = node.id
+
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      // correct attribute is data-testid, format is "rf__edge-{id}"
+      const testId = edgeEl.getAttribute('data-testid') || ''
+      const edgeId = testId.replace('rf__edge-', '')
+      const matchingEdge = styledEdges.find(e => e.id === edgeId)
+
+      if (!matchingEdge) {
+        edgeEl.style.opacity = '0.04'
+        return
+      }
+
+      const connected =
+        matchingEdge.source === nodeId ||
+        matchingEdge.target === nodeId ||
+        matchingEdge.originalSource === nodeId ||
+        matchingEdge.originalTarget === nodeId
+
+      if (connected) {
+        edgeEl.style.opacity = '1'
+        edgeEl.style.filter = 'brightness(2)'
+        const path = edgeEl.querySelector('.react-flow__edge-path')
+        if (path) {
+          path.style.strokeWidth = '3'
+          path.style.transition = 'all 0.15s ease'
+        }
+      } else {
+        edgeEl.style.opacity = '0.04'
+        edgeEl.style.filter = 'none'
+        const path = edgeEl.querySelector('.react-flow__edge-path')
+        if (path) path.style.strokeWidth = ''
+      }
+    })
+
+    // dim unrelated file nodes
+    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+      const testId = nodeEl.getAttribute('data-testid') || ''
+      const nId = testId.replace('rf__node-', '')
+      if (!nId) return
+
+      if (nId === nodeId) {
+        nodeEl.style.opacity = '1'
+        return
+      }
+
+      const connected = styledEdges.some(e =>
+        (e.source === nodeId && e.target === nId) ||
+        (e.target === nodeId && e.source === nId) ||
+        (e.originalSource === nodeId && e.originalTarget === nId) ||
+        (e.originalTarget === nodeId && e.originalSource === nId)
+      )
+      nodeEl.style.opacity = connected ? '1' : '0.25'
+    })
+  }
+
+  function handleMouseLeave() {
+    const container = rfRef.current
+    if (!container) return
+
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      edgeEl.style.opacity = ''
+      edgeEl.style.filter = ''
+      const path = edgeEl.querySelector('.react-flow__edge-path')
+      if (path) {
+        path.style.strokeWidth = ''
+        path.style.transition = ''
+      }
+    })
+
+    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+      nodeEl.style.opacity = ''
+    })
+  }
 
   return (
-    <ReactFlow
-      nodes={styledNodes}
-      edges={styledEdges}
-      nodeTypes={nodeTypes}
-      edgeTypes={edgeTypes}
-      onPaneClick={onPaneClick}
-      onNodeClick={onNodeClick}
-      minZoom={0.1}
-      maxZoom={2}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
-      <Controls />
-      <MiniMap
-        nodeColor={(node) => {
-          const ext = node.data?.label?.split('.').pop()
-          const colors = { py: '#3572A5', js: '#f1e05a', jsx: '#61dafb', ts: '#3178c6' }
-          return colors[ext] || '#569cd6'
-        }}
-        style={{ background: '#1a1a1a', border: '1px solid #333' }}
-        maskColor="rgba(0,0,0,0.4)"
-      />
-    </ReactFlow>
+    <div ref={rfRef} style={{ width: '100%', height: '100%' }}>
+      <ReactFlow
+        nodes={styledNodes}
+        edges={styledEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodeClick={onNodeClick}
+        onNodeMouseEnter={handleMouseEnter}
+        onNodeMouseLeave={handleMouseLeave}
+        elevateEdgesOnSelect={true}
+        elevateNodesOnSelect={false}
+        minZoom={0.1}
+        maxZoom={2}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
+        <Controls />
+        <MiniMap
+          nodeColor={(node) => {
+            const ext = node.data?.label?.split('.').pop()
+            const colors = { py: '#3572A5', js: '#f1e05a', jsx: '#61dafb', ts: '#3178c6' }
+            return colors[ext] || '#569cd6'
+          }}
+          style={{ background: '#1a1a1a', border: '1px solid #333' }}
+          maskColor="rgba(0,0,0,0.4)"
+        />
+      </ReactFlow>
+    </div>
   )
 }
 
@@ -79,17 +165,16 @@ export default function App() {
     return parts.slice(0, -1).join('/')
   }
 
-  const [focusedNode, setFocusedNode] = useState(null)
+  // const [hoveredNode, setHoveredNode] = useState(null)
 
   function handleNodeClick(_event, node) {
     setSelectedFile(node.id)
     fetchSummary(node.id)
-    setFocusedNode(node.id)
   }
 
-  function handlePaneClick() {
-    setFocusedNode(null)   // clicking empty canvas clears focus
-  }
+  // function handlePaneClick() {
+  //   sethoveredNode(null)   // clicking empty canvas clears focus
+  // }
 
   if (loading) return <div>Loading graph...</div>
   if (error) return <div>Error: {error}</div>
@@ -99,58 +184,41 @@ export default function App() {
     const targetParent = getParentFolder(edge.target)
     const isCrossFolder = sourceParent !== targetParent
 
-    const isConnectedToFocus = focusedNode
-      ? edge.source === focusedNode || edge.target === focusedNode
-      : null
-
-    const baseOpacity = isCrossFolder ? 0.5 : 0.25
-    const dimmedOpacity = 0.06
-    const highlightOpacity = 1
-
-    let opacity = baseOpacity
-    if (focusedNode) {
-      opacity = isConnectedToFocus ? highlightOpacity : dimmedOpacity
-    }
-
     return {
       ...edge,
-      source: edge.target,
+      originalSource: edge.source,   // ← save original before swap
+      originalTarget: edge.target,   // ← save original before swap
+      source: edge.target,           // swap for arrow direction
       target: edge.source,
       type: 'default',
+      zIndex: isCrossFolder ? 1000 : 10,
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: isCrossFolder ? '#f0883e' : '#569cd6',
+        color: isCrossFolder ? '#f0883e' : '#79c0ff',
       },
       style: {
-        stroke: isCrossFolder ? '#f0883e' : '#569cd6',
-        strokeWidth: isConnectedToFocus ? 2.5 : (isCrossFolder ? 1.5 : 1),
-        opacity,
-        transition: 'opacity 0.2s ease, stroke-width 0.2s ease',
+        stroke: isCrossFolder ? '#f0883e' : '#79c0ff',
+        strokeWidth: isCrossFolder ? 2.5 : 2,
+        opacity: isCrossFolder ? 0.9 : 0.85,
       },
-      zIndex: isConnectedToFocus ? 2000 : (isCrossFolder ? 1000 : 1),
+      // zIndex: isCrossFolder ? 10000 : 1,
     }
   })
 
+
+
   const styledNodes = nodes.map(node => {
-    const isConnectedToFocus = focusedNode
-      ? edges.some(e =>
-        (e.source === focusedNode && e.target === node.id) ||
-        (e.target === focusedNode && e.source === node.id) ||
-        node.id === focusedNode
-      )
-      : true
     return {
       ...node,
       type: node.data?.isFolder ? 'folderNode' : 'fileNode',
       data: {
         ...node.data,
         isRootFile: !node.data?.isFolder && !node.parentId,
-        dimmed: focusedNode && !isConnectedToFocus && !node.data?.isFolder,
       },
       zIndex: node.data?.isFolder ? 0 : 3000,
     }
   })
-  console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
+  // console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
   return (
     <div style={{
       position: 'fixed',
@@ -258,7 +326,9 @@ export default function App() {
               styledNodes={styledNodes}
               styledEdges={styledEdges}
               onNodeClick={handleNodeClick}
-              onPaneClick={handlePaneClick}
+            // onPaneClick={handlePaneClick}
+            // onNodeMouseEnter={(_event, node) => setHoveredNode(node.id)}
+            // onNodeMouseLeave={() => (null)}
             />
           </ReactFlowProvider>
         )}

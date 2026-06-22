@@ -36,8 +36,8 @@ export default function FileNode({ data, selected }) {
       boxShadow: selected
         ? `0 0 0 2px ${config.color}40, 0 4px 20px rgba(0,0,0,0.5)`
         : '0 2px 10px rgba(0,0,0,0.4)',
-      opacity:data.dimmed?0.25:1,
-      transition: 'all 0.15s ease',
+      // opacity:data.dimmed?0.25:1,
+      transition: 'all 0.15s ease,box-shadow 0.15s ease',
     }}>
       <Handle type="target" position={Position.Top} style={{ opacity: 0, pointerEvents: 'none' }} />
 

@@ -34,14 +34,10 @@ export function useGraphData() {
       })
 
       const data = await response.json()
-      console.log('RAW BACKEND DATA:', data)
-      console.log('RAW NODE COUNT:', data.nodes?.length)
 
       const cleaned = flattenRootWrapper(data.nodes)
-      console.log('CLEANED NODE COUNT:', cleaned?.length)
 
       const laidOutNodes = applyLayout(cleaned, data.edges)
-      console.log('LAID OUT NODE COUNT:', laidOutNodes?.length)
       setNodes(laidOutNodes)
       setEdges(data.edges)
 
