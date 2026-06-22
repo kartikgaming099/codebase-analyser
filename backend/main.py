@@ -1,16 +1,21 @@
 import os
-import hashlib
-import subprocess
-import shutil
-import threading
-import tempfile
+import re
 import time
+import uuid
+import shutil
+import hashlib
+import tempfile
+import threading
+import subprocess
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from analyzer import analyze_directory
 from pydantic import BaseModel
 from groq import Groq
 from dotenv import load_dotenv
+
+from analyzer import analyze_directory
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
 
@@ -20,7 +25,44 @@ if not GROQ_API_KEY:
 
 client = Groq(api_key=GROQ_API_KEY)
 
-app = FastAPI()
+CACHE_DIR = os.path.join(tempfile.gettempdir(), "codebase_analyser_repo_cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+_cache_lock = threading.Lock()
+_repo_path_map = {}        # repo_hash -> cloned folder path (single active repo at a time)
+_last_loaded_root = {"path": None}   # tracks last resolved root, used by /api/summarise
+
+
+def safe_rmtree(path: str, retries: int = 3, delay: float = 0.4):
+    for _ in range(retries):
+        try:
+            shutil.rmtree(path, ignore_errors=False)
+            return
+        except Exception:
+            time.sleep(delay)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def clear_all_cache():
+    _repo_path_map.clear()
+    _last_loaded_root["path"] = None
+    if os.path.exists(CACHE_DIR):
+        for entry in os.listdir(CACHE_DIR):
+            entry_path = os.path.join(CACHE_DIR, entry)
+            if os.path.isdir(entry_path):
+                safe_rmtree(entry_path)
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    print("[CACHE] All cached repos cleared")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    clear_all_cache()   # fresh state on every server start
+    yield
+    clear_all_cache()   # clean up when the server process stops
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,15 +70,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
-
-# IMPORTANT: cache lives in the system temp directory, NOT inside the
-# OneDrive-synced project folder. OneDrive locks/syncs files in real-time,
-# which corrupts git clone/rmtree operations when the cache sits inside
-# a OneDrive folder (this was the root cause of repeated clone failures).
-CACHE_DIR = os.path.join(tempfile.gettempdir(), "codebase_analyser_repo_cache")
-os.makedirs(CACHE_DIR, exist_ok=True)
-
-_cache_lock = threading.Lock()
 
 
 class PathRequest(BaseModel):
@@ -69,43 +102,26 @@ def get_repo_hash(git_url: str) -> str:
     return hashlib.sha256(git_url.encode()).hexdigest()[:16]
 
 
-def safe_rmtree(path: str, retries: int = 3, delay: float = 0.5):
-    """Delete a folder with retries — Windows sometimes holds file handles briefly."""
-    for attempt in range(retries):
-        try:
-            shutil.rmtree(path, ignore_errors=False)
-            return
-        except Exception:
-            time.sleep(delay)
-    shutil.rmtree(path, ignore_errors=True)
-
-
 def run_git(args, cwd=None, timeout=60):
-    return subprocess.run(
-        ["git"] + args,
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        timeout=timeout
-    )
+    return subprocess.run(["git"] + args, cwd=cwd, check=True, capture_output=True, timeout=timeout)
 
 
-def clone_with_retry(git_url: str, cache_path: str, retries: int = 2):
+def clone_with_retry(git_url: str, retries: int = 2) -> str:
     last_error = None
     for attempt in range(retries + 1):
+        unique_path = os.path.join(CACHE_DIR, uuid.uuid4().hex[:16])
         try:
-            if os.path.exists(cache_path):
-                safe_rmtree(cache_path)
-            print(f"[CACHE] Cloning fresh (attempt {attempt + 1}): {git_url} -> {cache_path}")
+            print(f"[CACHE] Cloning fresh (attempt {attempt + 1}): {git_url} -> {unique_path}")
             subprocess.run(
-                ["git", "-c", "core.longpaths=true", "clone", "--depth", "1", git_url, cache_path],
+                ["git", "-c", "core.longpaths=true", "clone", "--depth", "1", git_url, unique_path],
                 check=True, capture_output=True, timeout=90
             )
-            return
+            return unique_path
         except subprocess.CalledProcessError as e:
             last_error = e
             stderr_text = e.stderr.decode(errors="ignore") if e.stderr else str(e)
             print(f"[CACHE] Clone attempt {attempt + 1} failed: {stderr_text}")
+            safe_rmtree(unique_path)
             time.sleep(1)
     raise last_error
 
@@ -113,38 +129,33 @@ def clone_with_retry(git_url: str, cache_path: str, retries: int = 2):
 def get_cached_repo_path(git_url: str) -> str:
     with _cache_lock:
         repo_hash = get_repo_hash(git_url)
-        cache_path = os.path.join(CACHE_DIR, repo_hash)
-        needs_clone = False
-
         print(f"[CACHE] Requested URL: {git_url}")
         print(f"[CACHE] Computed hash: {repo_hash}")
-        print(f"[CACHE] Cache path: {cache_path}")
-        print(f"[CACHE] Already exists: {os.path.exists(cache_path)}")
 
-        if os.path.exists(cache_path):
-            try:
-                result = run_git(["remote", "get-url", "origin"], cwd=cache_path, timeout=10)
-                cached_url = result.stdout.decode().strip()
-                print(f"[CACHE] Cached repo's actual remote URL: {cached_url}")
-                if cached_url != git_url:
-                    print("[CACHE] MISMATCH! Will re-clone.")
-                    needs_clone = True
-            except Exception as e:
-                print(f"[CACHE] Could not verify remote URL ({e}), will re-clone.")
-                needs_clone = True
+        cached_path = _repo_path_map.get(repo_hash)
 
-        if not needs_clone:
+        if cached_path and os.path.exists(cached_path):
+            print(f"[CACHE] Using existing cached clone: {cached_path}")
             try:
-                run_git(["pull", "--ff-only"], cwd=cache_path, timeout=30)
+                run_git(["pull", "--ff-only"], cwd=cached_path, timeout=30)
                 print(f"[CACHE] Pulled latest changes for {git_url}")
+                return cached_path
             except Exception as e:
-                print(f"[CACHE] Pull failed ({e}), will re-clone.")
-                needs_clone = True
+                print(f"[CACHE] Pull failed ({e}), abandoning old clone and re-cloning fresh.")
+                old_path = cached_path
+                _repo_path_map.pop(repo_hash, None)
+                safe_rmtree(old_path)
 
-        if needs_clone or not os.path.exists(cache_path):
-            clone_with_retry(git_url, cache_path)
+        # New/different URL -> only one repo cached at a time, wipe everything else first
+        for h, p in list(_repo_path_map.items()):
+            if h != repo_hash and os.path.exists(p):
+                print(f"[CACHE] Clearing previous repo cache: {p}")
+                safe_rmtree(p)
+            _repo_path_map.pop(h, None)
 
-        return cache_path
+        new_path = clone_with_retry(git_url)
+        _repo_path_map[repo_hash] = new_path
+        return new_path
 
 
 def read_file_safe(path: str) -> str:
@@ -186,12 +197,8 @@ def collect_codebase(root_path: str, max_chars: int = 30000) -> str:
     return "".join(collected) if collected else "[No code files found]"
 
 
-@app.post("/api/graph")
-def get_graph(request: PathRequest):
-    target_path = request.path.strip()
-    display_name = None
-
-    print(f"[GRAPH] Received path/url: '{target_path}'")
+def resolve_target_path(raw_path: str):
+    target_path = raw_path.strip()
 
     if not target_path or target_path == ".":
         raise HTTPException(status_code=400, detail="Please provide a valid folder path or git URL")
@@ -199,17 +206,28 @@ def get_graph(request: PathRequest):
     if is_git_url(target_path):
         display_name = get_repo_name_from_url(target_path)
         try:
-            target_path = get_cached_repo_path(target_path)
+            resolved = get_cached_repo_path(target_path)
         except subprocess.CalledProcessError as e:
             stderr_text = e.stderr.decode(errors="ignore") if e.stderr else str(e)
             print(f"[GRAPH] Clone/pull git error: {stderr_text}")
             raise HTTPException(status_code=400, detail=f"Failed to clone repo: {stderr_text}")
         except subprocess.TimeoutExpired:
             raise HTTPException(status_code=408, detail="Repo clone/pull timed out")
-    elif not os.path.isabs(target_path):
+        return resolved, display_name
+
+    if not os.path.isabs(target_path):
         raise HTTPException(status_code=400, detail="Local path must be absolute")
 
+    return target_path, None
+
+
+@app.post("/api/graph")
+def get_graph(request: PathRequest):
+    print(f"[GRAPH] Received path/url: '{request.path}'")
+    target_path, display_name = resolve_target_path(request.path)
     print(f"[GRAPH] Final resolved path being scanned: {target_path}")
+
+    _last_loaded_root["path"] = target_path  # remember for /api/summarise
 
     try:
         result = analyze_directory(target_path, display_name=display_name)
@@ -222,16 +240,7 @@ def get_graph(request: PathRequest):
 
 @app.post("/api/chat")
 def chat(request: ChatRequest):
-    codebase_path = request.codebase_path
-    if is_git_url(codebase_path):
-        try:
-            codebase_path = get_cached_repo_path(codebase_path)
-        except subprocess.CalledProcessError as e:
-            stderr_text = e.stderr.decode(errors="ignore") if e.stderr else str(e)
-            raise HTTPException(status_code=400, detail=f"Failed to clone repo: {stderr_text}")
-        except subprocess.TimeoutExpired:
-            raise HTTPException(status_code=408, detail="Repo clone/pull timed out")
-
+    codebase_path, _ = resolve_target_path(request.codebase_path)
     codebase_context = collect_codebase(codebase_path)
 
     selected_file_context = ""
@@ -270,17 +279,21 @@ Answer clearly and concisely. Reference specific file names and line numbers whe
 
 @app.post("/api/summarise")
 def summarise(request: SummariseRequest):
-    filepath = request.filepath
+    root_path = _last_loaded_root["path"]
+    if not root_path:
+        raise HTTPException(status_code=400, detail="No repository has been loaded yet")
 
-    if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="File not found")
+    full_path = os.path.join(root_path, request.filepath)
 
-    content = read_file_safe(filepath)
+    if not os.path.exists(full_path):
+        raise HTTPException(status_code=404, detail=f"File not found: {full_path}")
+
+    content = read_file_safe(full_path)
 
     prompt = f"""You are an expert code assistant. Summarize what this file does in 3-5 concise sentences.
 Focus on its purpose, key functions/classes, and how it likely fits into a larger codebase.
 
-### File: {os.path.basename(filepath)}
+### File: {os.path.basename(full_path)}
 """
 
     try:
@@ -298,20 +311,10 @@ Focus on its purpose, key functions/classes, and how it likely fits into a large
 
 
 @app.post("/api/clear-cache")
-def clear_cache(request: ClearCacheRequest):
-    if request.path and is_git_url(request.path):
-        repo_hash = get_repo_hash(request.path)
-        cache_path = os.path.join(CACHE_DIR, repo_hash)
-        if os.path.exists(cache_path):
-            safe_rmtree(cache_path)
-            return {"status": "cleared", "path": cache_path}
-        return {"status": "nothing_to_clear"}
-    else:
-        for entry in os.listdir(CACHE_DIR):
-            entry_path = os.path.join(CACHE_DIR, entry)
-            if os.path.isdir(entry_path):
-                safe_rmtree(entry_path)
-        return {"status": "all_cleared"}
+def clear_cache_route(request: ClearCacheRequest):
+    with _cache_lock:
+        clear_all_cache()
+    return {"status": "all_cleared"}
 
 
 @app.get("/api/health")
