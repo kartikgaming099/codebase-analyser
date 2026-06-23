@@ -42,7 +42,8 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
       const matchingEdge = styledEdges.find(e => e.id === edgeId)
 
       if (!matchingEdge) {
-        edgeEl.style.opacity = '0.04'
+        edgeEl.classList.add('edge-dimmed')
+        edgeEl.classList.remove('edge-highlighted')
         return
       }
 
@@ -53,18 +54,11 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
         matchingEdge.originalTarget === nodeId
 
       if (connected) {
-        edgeEl.style.opacity = '1'
-        edgeEl.style.filter = 'brightness(2)'
-        const path = edgeEl.querySelector('.react-flow__edge-path')
-        if (path) {
-          path.style.strokeWidth = '3'
-          path.style.transition = 'all 0.15s ease'
-        }
+        edgeEl.classList.remove('edge-dimmed')
+        edgeEl.classList.add('edge-highlighted')
       } else {
-        edgeEl.style.opacity = '0.04'
-        edgeEl.style.filter = 'none'
-        const path = edgeEl.querySelector('.react-flow__edge-path')
-        if (path) path.style.strokeWidth = ''
+        edgeEl.classList.remove('edge-highlighted')
+        edgeEl.classList.add('edge-dimmed')
       }
     })
 
@@ -74,12 +68,7 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
       const nId = testId.replace('rf__node-', '')
       if (!nId) return
 
-      if (nId === nodeId) {
-        nodeEl.style.opacity = '1'
-        return
-      }
-
-      const connected = styledEdges.some(e =>
+      const connected = nId === nodeId || styledEdges.some(e =>
         (e.source === nodeId && e.target === nId) ||
         (e.target === nodeId && e.source === nId) ||
         (e.originalSource === nodeId && e.originalTarget === nId) ||
@@ -94,17 +83,11 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
     if (!container) return
 
     container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-      edgeEl.style.opacity = ''
-      edgeEl.style.filter = ''
-      const path = edgeEl.querySelector('.react-flow__edge-path')
-      if (path) {
-        path.style.strokeWidth = ''
-        path.style.transition = ''
-      }
+       edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
     })
 
     container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-      nodeEl.style.opacity = ''
+      nodeEl.style.opacity = '1'
     })
   }
 

@@ -44,13 +44,13 @@ export default function FileNode({ data, selected }) {
       <div style={{ padding: `${10 * scale}px ${14 * scale}px` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
           <i className={`ti ${config.icon}`} style={{ fontSize: `${16 * scale}px`, color: config.color }} aria-hidden="true" />
-          <span style={{ color: '#e8e8e8', fontSize: `${13 * scale}px`, fontWeight: 500 }}>
+          <span style={{ color: '#e8e8e8', fontSize: `16px`, fontWeight: 400, lineHeight:'1.6' }}>
             {data.label}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: `${11 * scale}px`, color: '#666' }}>
+          <span style={{ fontSize: `14px`, color: '#f8f7f7',fontWeight:'300',fontVariant:'tabular-nums' }}>
             {data.loc} lines
           </span>
           <span style={{
