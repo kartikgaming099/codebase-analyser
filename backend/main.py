@@ -249,6 +249,9 @@ def chat(request: ChatRequest):
         selected_file_context = f"""
 The user currently has this file selected/open:
 ### Selected File: {os.path.basename(request.selected_file)}
+```
+{content}
+```
 """
 
     prompt = f"""You are an expert code assistant helping a developer understand their codebase.
@@ -294,6 +297,9 @@ def summarise(request: SummariseRequest):
 Focus on its purpose, key functions/classes, and how it likely fits into a larger codebase.
 
 ### File: {os.path.basename(full_path)}
+```
+{content}
+```
 """
 
     try:

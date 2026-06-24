@@ -4,24 +4,21 @@ import re
 def normalize_path(path):
     return path.replace("\\", "/")
 
-CODE_EXTENSIONS = (".py", ".c", ".cpp", ".h", ".js", ".jsx", ".ts", ".tsx", ".css", ".html", ".json")
+PARSEABLE_EXTENSIONS = (".py", ".c", ".cpp", ".h", ".js", ".jsx", ".ts", ".tsx")
+SKIP_DIRS = ['venv', '__pycache__', '.git', 'node_modules', '.venv', 'env', 'dist', 'build', '.next']
 
 def analyze_directory(path, display_name=None):
     nodes = []
     edges = []
     edge_counter = 0
-    file_data = []
+    file_data = []  # ALL files, any extension
 
     for root, dirs, files in os.walk(path):
-        dirs[:] = [d for d in dirs if d not in [
-            'venv', '__pycache__', '.git', 'node_modules',
-            '.venv', 'env', 'dist', 'build', '.next'
-        ]]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for file in files:
-            if file.endswith(CODE_EXTENSIONS):
-                full_path = os.path.join(root, file)
-                relative_path = normalize_path(os.path.relpath(full_path, path))
-                file_data.append((relative_path, full_path, file))
+            full_path = os.path.join(root, file)
+            relative_path = normalize_path(os.path.relpath(full_path, path))
+            file_data.append((relative_path, full_path, file))
 
     root_name = display_name or (os.path.basename(os.path.normpath(path)) or "root")
 
@@ -72,6 +69,7 @@ def analyze_directory(path, display_name=None):
             "extent": "parent"
         })
 
+    # --- Nodes: ALL files regardless of extension ---
     for relative_path, full_path, file in file_data:
         try:
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -89,18 +87,48 @@ def analyze_directory(path, display_name=None):
             "extent": "parent"
         })
 
+    # --- Edges: only built from parseable code files ---
+    parseable_files = [(rp, fp, f) for rp, fp, f in file_data if f.endswith(PARSEABLE_EXTENSIONS)]
+
+    # module_name -> list of relative_paths (fix #1: no overwrite on name collision)
     known_modules = {}
-    for relative_path, _, file in file_data:
+
+    def add_module(name, relative_path):
+        known_modules.setdefault(name, []).append(relative_path)
+
+    for relative_path, _, file in parseable_files:
         module_name = re.sub(r'\.(py|c|cpp|h|js|jsx|ts|tsx)$', '', file)
-        known_modules[module_name] = relative_path
+        add_module(module_name, relative_path)
         dotted = normalize_path(relative_path).replace("/", ".")
         dotted = re.sub(r'\.(py|js|jsx|ts|tsx)$', '', dotted)
-        known_modules[dotted] = relative_path
+        add_module(dotted, relative_path)
+
+    def resolve_module(module_name, importer_relative_path):
+        """Pick the best candidate when multiple files share a module name,
+        by choosing the one whose path shares the longest prefix with the importer."""
+        candidates = known_modules.get(module_name)
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        importer_parts = importer_relative_path.split("/")[:-1]
+        best, best_score = None, -1
+        for cand in candidates:
+            cand_parts = cand.split("/")[:-1]
+            score = 0
+            for a, b in zip(importer_parts, cand_parts):
+                if a == b:
+                    score += 1
+                else:
+                    break
+            if score > best_score:
+                best_score, best = score, cand
+        return best
 
     known_paths = {normalize_path(rp) for rp, _, _ in file_data}
     seen_edges = set()
 
-    for relative_path, full_path, _ in file_data:
+    for relative_path, full_path, _ in parseable_files:
         try:
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 lines = f.readlines()
@@ -115,13 +143,13 @@ def analyze_directory(path, display_name=None):
                 parts = line.split()
                 if len(parts) > 1:
                     module = parts[1].split(",")[0]
-                    target_path = known_modules.get(module)
+                    target_path = resolve_module(module, relative_path)
 
             elif line.startswith("from "):
                 parts = line.split()
                 if len(parts) > 1:
                     module = parts[1].lstrip(".")
-                    target_path = known_modules.get(module)
+                    target_path = resolve_module(module, relative_path)
 
             elif "import" in line and "from" in line:
                 match = re.search(r'from\s+[\'"](\.{1,2}/[^\'"]+)[\'"]', line)
@@ -139,10 +167,20 @@ def analyze_directory(path, display_name=None):
                 match = re.search(r'#include\s+"([^"]+)"', line)
                 if match:
                     included = normalize_path(match.group(1))
-                    for kp in known_paths:
-                        if kp.endswith(included):
-                            target_path = kp
-                            break
+                    # fix #3: prefer exact path match, fall back to suffix match
+                    if included in known_paths:
+                        target_path = included
+                    else:
+                        suffix_matches = [kp for kp in known_paths if kp.endswith("/" + included) or kp == included]
+                        if len(suffix_matches) == 1:
+                            target_path = suffix_matches[0]
+                        elif len(suffix_matches) > 1:
+                            # ambiguous - prefer the one closest to the importer's own folder
+                            base_dir = "/".join(relative_path.split("/")[:-1])
+                            target_path = min(
+                                suffix_matches,
+                                key=lambda kp: abs(len(kp.split("/")) - len(base_dir.split("/")))
+                            )
 
             if target_path and target_path != relative_path and target_path in known_paths:
                 key = (relative_path, target_path)
