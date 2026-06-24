@@ -56,7 +56,7 @@ html, body, #root {
 }
 
 .react-flow__edge.edge-dimmed .react-flow__edge-path {
-  opacity: 0.04 !important;
+  opacity: 0 !important;
   stroke-width: 1 !important;
 }
 

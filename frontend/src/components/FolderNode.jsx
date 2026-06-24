@@ -5,7 +5,7 @@ export default function FolderNode({ data }) {
         width: '100%',
         height: '100%',
         borderRadius: '12px',
-        border:  '1px solid #30363d',
+        border:  '1px solid #d4dae0',
         background:  'rgba(22, 27, 34, 0.5)',
         boxSizing:'border-box',
       }}

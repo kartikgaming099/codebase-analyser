@@ -14,6 +14,7 @@ const nodeTypes = {
   folderNode: FolderNode,
 }
 const edgeTypes = {}
+const EDGE_VISIBILITY_THRESHOLD = 1500
 
 // outside GraphCanvas, at module level
 const MINIMAP_COLORS = {
@@ -107,9 +108,10 @@ const GraphCanvas=React.memo(function GraphCanvas({ styledNodes, styledEdges, on
           edgeEl.classList.add('edge-highlighted')
         } else {
           edgeEl.classList.remove('edge-highlighted')
-          edgeEl.classList.add('edge-dimmed')
+            if (styledEdges.length <= EDGE_VISIBILITY_THRESHOLD) {
+             edgeEl.classList.add('edge-dimmed')
         }
-      })
+      }})
 
       // highlight/dim file nodes — O(1) per node using adjacency set
       container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
@@ -208,6 +210,7 @@ export default function App() {
     const sourceParent = getParentFolder(edge.source)
     const targetParent = getParentFolder(edge.target)
     const isCrossFolder = sourceParent !== targetParent
+    const showByDefault = edges.length <= EDGE_VISIBILITY_THRESHOLD
 
     return {
       ...edge,
@@ -224,7 +227,7 @@ export default function App() {
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#79c0ff',
         strokeWidth: isCrossFolder ? 2.5 : 2,
-        opacity: 0,
+        opacity: showByDefault?(isCrossFolder?0.9:0.85):0
       },
       // zIndex: isCrossFolder ? 10000 : 1,
     }
