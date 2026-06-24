@@ -32,22 +32,29 @@ export function useGraphData() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: target })
       })
-
       const data = await response.json()
 
-      const cleaned = flattenRootWrapper(data.nodes)
+      // defer heavy layout work so browser can paint loading state first
+      setTimeout(() => {
+        try {
+          const cleaned = flattenRootWrapper(data.nodes)
+          const laidOutNodes = applyLayout(cleaned, data.edges)
+          setNodes(laidOutNodes)
+          setEdges(data.edges)
+          if (persist) {
+            localStorage.setItem(STORAGE_KEY, target)
+          }
+        } catch (err) {
+          console.error('Layout failed:', err)
+          setError('Could not layout graph data')
+        } finally {
+          setLoading(false)
+        }
+      }, 0)
 
-      const laidOutNodes = applyLayout(cleaned, data.edges)
-      setNodes(laidOutNodes)
-      setEdges(data.edges)
-
-      if (persist) {
-        localStorage.setItem(STORAGE_KEY, target)
-      }
     } catch (err) {
       console.error('Graph load failed:', err)
       setError('Could not load graph data')
-    } finally {
       setLoading(false)
     }
   }, [])

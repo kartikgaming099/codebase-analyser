@@ -1,7 +1,7 @@
 import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow, useEdgesState, useNodesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
-import { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
@@ -15,9 +15,52 @@ const nodeTypes = {
 }
 const edgeTypes = {}
 
-function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
+// outside GraphCanvas, at module level
+const MINIMAP_COLORS = {
+  py: '#3572A5', js: '#f1e05a',
+  jsx: '#61dafb', ts: '#3178c6'
+}
+
+function getNodeColor(node) {
+  const ext = node.data?.label?.split('.').pop()
+  return MINIMAP_COLORS[ext] || '#569cd6'
+}
+
+const GraphCanvas=React.memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
   const { fitView } = useReactFlow()
   const rfRef = useRef(null)
+
+  // --- precomputed maps, rebuilt only when styledEdges changes ---
+  const edgeMapRef = useRef({})        // edgeId → edge object
+  const adjacencyRef = useRef({})      // nodeId → Set of connected nodeIds
+
+  useEffect(() => {
+    const edgeMap = {}
+    const adjacency = {}
+
+    styledEdges.forEach(edge => {
+      // map by edge id for fast lookup
+      edgeMap[edge.id] = edge
+
+      // build adjacency — check all four possible ID fields
+      const ids = [
+        edge.source,
+        edge.target,
+        edge.originalSource,
+        edge.originalTarget,
+      ].filter(Boolean)
+
+      ids.forEach(nodeId => {
+        if (!adjacency[nodeId]) adjacency[nodeId] = new Set()
+        ids.forEach(otherId => {
+          if (otherId !== nodeId) adjacency[nodeId].add(otherId)
+        })
+      })
+    })
+
+    edgeMapRef.current = edgeMap
+    adjacencyRef.current = adjacency
+  }, [styledEdges])
 
   useEffect(() => {
     if (styledNodes.length > 0) {
@@ -28,54 +71,56 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
     }
   }, [styledNodes.length, fitView])
 
+  const hoverTimeoutRef = useRef(null)
+
   function handleMouseEnter(_event, node) {
-    if (node.data?.isFolder) return  // skip folders entirely
+    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current)
+    hoverTimeoutRef.current = setTimeout(() => {
+      if (node.data?.isFolder) return
+      const container = rfRef.current
+      if (!container) return
 
-    const container = rfRef.current
-    if (!container) return
-    const nodeId = node.id
+      const nodeId = node.id
+      const connectedNodes = adjacencyRef.current[nodeId] || new Set()
+      const edgeMap = edgeMapRef.current
 
-    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-      // correct attribute is data-testid, format is "rf__edge-{id}"
-      const testId = edgeEl.getAttribute('data-testid') || ''
-      const edgeId = testId.replace('rf__edge-', '')
-      const matchingEdge = styledEdges.find(e => e.id === edgeId)
+      // highlight/dim edges — O(edges) but with O(1) lookup per edge
+      container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+        const testId = edgeEl.getAttribute('data-testid') || ''
+        const edgeId = testId.replace('rf__edge-', '')
+        const edge = edgeMap[edgeId]
 
-      if (!matchingEdge) {
-        edgeEl.classList.add('edge-dimmed')
-        edgeEl.classList.remove('edge-highlighted')
-        return
-      }
+        if (!edge) {
+          edgeEl.classList.add('edge-dimmed')
+          edgeEl.classList.remove('edge-highlighted')
+          return
+        }
 
-      const connected =
-        matchingEdge.source === nodeId ||
-        matchingEdge.target === nodeId ||
-        matchingEdge.originalSource === nodeId ||
-        matchingEdge.originalTarget === nodeId
+        const connected =
+          edge.source === nodeId ||
+          edge.target === nodeId ||
+          edge.originalSource === nodeId ||
+          edge.originalTarget === nodeId
 
-      if (connected) {
-        edgeEl.classList.remove('edge-dimmed')
-        edgeEl.classList.add('edge-highlighted')
-      } else {
-        edgeEl.classList.remove('edge-highlighted')
-        edgeEl.classList.add('edge-dimmed')
-      }
-    })
+        if (connected) {
+          edgeEl.classList.remove('edge-dimmed')
+          edgeEl.classList.add('edge-highlighted')
+        } else {
+          edgeEl.classList.remove('edge-highlighted')
+          edgeEl.classList.add('edge-dimmed')
+        }
+      })
 
-    // dim unrelated file nodes
-    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-      const testId = nodeEl.getAttribute('data-testid') || ''
-      const nId = testId.replace('rf__node-', '')
-      if (!nId) return
+      // highlight/dim file nodes — O(1) per node using adjacency set
+      container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+        const testId = nodeEl.getAttribute('data-testid') || ''
+        const nId = testId.replace('rf__node-', '')
+        if (!nId) return
 
-      const connected = nId === nodeId || styledEdges.some(e =>
-        (e.source === nodeId && e.target === nId) ||
-        (e.target === nodeId && e.source === nId) ||
-        (e.originalSource === nodeId && e.originalTarget === nId) ||
-        (e.originalTarget === nodeId && e.originalSource === nId)
-      )
-      nodeEl.style.opacity = connected ? '1' : '0.25'
-    })
+        const isConnected = nId === nodeId || connectedNodes.has(nId)
+        nodeEl.style.opacity = isConnected ? '1' : '0.25'
+      })
+    }, 50)
   }
 
   function handleMouseLeave() {
@@ -83,7 +128,7 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
     if (!container) return
 
     container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-       edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
+      edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
     })
 
     container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
@@ -103,24 +148,27 @@ function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
         onNodeMouseLeave={handleMouseLeave}
         elevateEdgesOnSelect={true}
         elevateNodesOnSelect={false}
+        onlyRenderVisibleElements={true}
         minZoom={0.1}
         maxZoom={2}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
         <Controls />
         <MiniMap
-          nodeColor={(node) => {
-            const ext = node.data?.label?.split('.').pop()
-            const colors = { py: '#3572A5', js: '#f1e05a', jsx: '#61dafb', ts: '#3178c6' }
-            return colors[ext] || '#569cd6'
-          }}
+          nodeColor={getNodeColor}
           style={{ background: '#1a1a1a', border: '1px solid #333' }}
           maskColor="rgba(0,0,0,0.4)"
         />
       </ReactFlow>
     </div>
   )
+})
+
+function getParentFolder(filePath) {
+  const parts = filePath.split('/')
+  return parts.slice(0, -1).join('/')
 }
+
 
 export default function App() {
   const { nodes, edges, loading, error, loadGraph, hasSearched } = useGraphData()
@@ -143,26 +191,20 @@ export default function App() {
     loadGraph(url)
   }
 
-  function getParentFolder(filePath) {
-    const parts = filePath.split('/')
-    return parts.slice(0, -1).join('/')
-  }
+  // function getParentFolder(filePath) {
+  //   const parts = filePath.split('/')
+  //   return parts.slice(0, -1).join('/')
+  // }
 
   // const [hoveredNode, setHoveredNode] = useState(null)
 
-  function handleNodeClick(_event, node) {
+  const handleNodeClick = useCallback((_event, node)=> {
+    if (node.data?.isFolder) return
     setSelectedFile(node.id)
     fetchSummary(node.id)
-  }
+  }, [fetchSummary])
 
-  // function handlePaneClick() {
-  //   sethoveredNode(null)   // clicking empty canvas clears focus
-  // }
-
-  if (loading) return <div>Loading graph...</div>
-  if (error) return <div>Error: {error}</div>
-
-  const styledEdges = edges.map((edge) => {
+  const styledEdges = useMemo(() => edges.map((edge) => {
     const sourceParent = getParentFolder(edge.source)
     const targetParent = getParentFolder(edge.target)
     const isCrossFolder = sourceParent !== targetParent
@@ -182,25 +224,24 @@ export default function App() {
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#79c0ff',
         strokeWidth: isCrossFolder ? 2.5 : 2,
-        opacity: isCrossFolder ? 0.9 : 0.85,
+        opacity: 0,
       },
       // zIndex: isCrossFolder ? 10000 : 1,
     }
-  })
+  }), [edges])
 
 
 
-  const styledNodes = nodes.map(node => {
-    return {
-      ...node,
-      type: node.data?.isFolder ? 'folderNode' : 'fileNode',
-      data: {
-        ...node.data,
-        isRootFile: !node.data?.isFolder && !node.parentId,
-      },
-      zIndex: node.data?.isFolder ? 0 : 3000,
-    }
-  })
+  const styledNodes = useMemo(() => nodes.map(node => ({
+    ...node,
+    type: node.data?.isFolder ? 'folderNode' : 'fileNode',
+    interactionWidth: node.data?.isFolder ? 0 : undefined,
+    data: {
+      ...node.data,
+      isRootFile: !node.data?.isFolder && !node.parentId,
+    },
+    zIndex: node.data?.isFolder ? 0 : 3000,
+  })), [nodes])
   // console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
   return (
     <div style={{

@@ -52,24 +52,27 @@ html, body, #root {
 }
 
 .react-flow__edge-path {
-  stroke-width: 2;
-  opacity: 0.85;
-  filter: drop-shadow(0 0 3px currentColor);
   transition: opacity 0.15s ease, stroke-width 0.15s ease;
 }
 
 .react-flow__edge.edge-dimmed .react-flow__edge-path {
   opacity: 0.04 !important;
-  filter: none !important;
   stroke-width: 1 !important;
 }
 
 .react-flow__edge.edge-highlighted .react-flow__edge-path {
   opacity: 1 !important;
   stroke-width: 3 !important;
-  filter: drop-shadow(0 0 6px currentColor) !important;
 }
 
 .react-flow__renderer svg {
   overflow: visible !important;
+}
+
+.react-flow__node-folderNode {
+  pointer-events: none !important;
+}
+
+.react-flow__node-folderNode > div {
+  pointer-events: all !important;
 }
