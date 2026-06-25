@@ -42,7 +42,7 @@ try {
       setNodes(laidOutNodes)
       setEdges(data.edges)
       if (persist) {
-        localStorage.setItem(STORAGE_KEY, target)
+        sessionStorage.setItem(STORAGE_KEY, target)
       }
     } catch (err) {
       console.error('Layout failed:', err)
@@ -61,7 +61,7 @@ try {
 
   // on first mount, check if there's a saved URL and auto-load it
   useEffect(() => {
-    const savedUrl = localStorage.getItem(STORAGE_KEY)
+    const savedUrl = sessionStorage.getItem(STORAGE_KEY)
     if (savedUrl) {
       loadGraph(savedUrl, false)  // false = don't re-save, it's already saved
     }

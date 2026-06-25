@@ -282,7 +282,7 @@ export default function App() {
 
           <button
             onClick={() => {
-              localStorage.removeItem('repo-visualiser-last-url')
+              sessionStorage.removeItem('repo-visualiser-last-url')
               window.location.reload()
             }}
             style={{
