@@ -8,6 +8,7 @@ import SearchBar from './components/SearchBar'
 import FileNode from './components/FileNode'
 import FolderNode from './components/FolderNode'
 import WelcomeScreen from './components/WelcomeScreen'
+import LocalFolderButton from './components/LocalFolderButton'
 
 const nodeTypes = {
   fileNode: FileNode,
@@ -27,7 +28,7 @@ function getNodeColor(node) {
   return MINIMAP_COLORS[ext] || '#569cd6'
 }
 
-const GraphCanvas=React.memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
+const GraphCanvas = React.memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
   const { fitView } = useReactFlow()
   const rfRef = useRef(null)
 
@@ -108,10 +109,11 @@ const GraphCanvas=React.memo(function GraphCanvas({ styledNodes, styledEdges, on
           edgeEl.classList.add('edge-highlighted')
         } else {
           edgeEl.classList.remove('edge-highlighted')
-            if (styledEdges.length <= EDGE_VISIBILITY_THRESHOLD) {
-             edgeEl.classList.add('edge-dimmed')
+          if (styledEdges.length <= EDGE_VISIBILITY_THRESHOLD) {
+            edgeEl.classList.add('edge-dimmed')
+          }
         }
-      }})
+      })
 
       // highlight/dim file nodes — O(1) per node using adjacency set
       container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
@@ -200,7 +202,7 @@ export default function App() {
 
   // const [hoveredNode, setHoveredNode] = useState(null)
 
-  const handleNodeClick = useCallback((_event, node)=> {
+  const handleNodeClick = useCallback((_event, node) => {
     if (node.data?.isFolder) return
     setSelectedFile(node.id)
     fetchSummary(node.id)
@@ -227,7 +229,7 @@ export default function App() {
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#79c0ff',
         strokeWidth: isCrossFolder ? 2.5 : 2,
-        opacity: showByDefault?(isCrossFolder?0.9:0.85):0
+        opacity: showByDefault ? (isCrossFolder ? 0.9 : 0.85) : 0
       },
       // zIndex: isCrossFolder ? 10000 : 1,
     }
@@ -279,6 +281,16 @@ export default function App() {
           flexWrap: 'nowrap',
         }}>
           <SearchBar onSearch={handleSearch} />
+
+          <LocalFolderButton
+            onGraphReady={(path) => {
+              // extract a display name from the path
+              const parts = path.replace(/\\/g, '/').split('/')
+              const name = parts[parts.length - 1] || 'local folder'
+              setRepoName(name)
+              loadGraph(path)
+            }}
+          />
 
           <button
             onClick={() => {
