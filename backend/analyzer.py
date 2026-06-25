@@ -199,6 +199,19 @@ def analyze_directory(path, display_name=None):
                             target_path = candidate
                             break
 
+            elif re.search(r'import\s*\(', line):
+                # dynamic import: import('./utils') or await import('../foo')
+                match = re.search(r'import\s*\(\s*[\'"](\.{1,2}/[^\'"]+)[\'"]', line)
+                if match:
+                    imported = match.group(1)
+                    base_dir = "/".join(relative_path.split("/")[:-1])
+                    resolved = normalize_path(os.path.normpath(os.path.join(base_dir, imported)))
+                    for ext in ("", ".js", ".jsx", ".ts", ".tsx"):
+                        candidate = resolved + ext
+                        if candidate in known_paths:
+                            target_path = candidate
+                            break
+
             elif line.startswith("#include"):
                 match = re.search(r'#include\s+"([^"]+)"', line)
                 if match:

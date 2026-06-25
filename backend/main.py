@@ -9,7 +9,7 @@ import threading
 import subprocess
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from groq import Groq
@@ -26,11 +26,17 @@ if not GROQ_API_KEY:
 client = Groq(api_key=GROQ_API_KEY)
 
 CACHE_DIR = os.path.join(tempfile.gettempdir(), "codebase_analyser_repo_cache")
+UPLOAD_DIR = os.path.join(CACHE_DIR, "uploads")
 os.makedirs(CACHE_DIR, exist_ok=True)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 _cache_lock = threading.Lock()
-_repo_path_map = {}        # repo_hash -> cloned folder path (single active repo at a time)
+_repo_path_map = {}        # repo_hash -> cloned/uploaded folder path (single active repo at a time)
 _last_loaded_root = {"path": None}   # tracks last resolved root, used by /api/summarise
+
+MAX_UPLOAD_FILES = 5000
+MAX_UPLOAD_FILE_SIZE = 5 * 1024 * 1024   # 5MB per file
+MAX_UPLOAD_TOTAL_SIZE = 200 * 1024 * 1024  # 200MB total per upload
 
 
 def safe_rmtree(path: str, retries: int = 3, delay: float = 0.4):
@@ -52,6 +58,7 @@ def clear_all_cache():
             if os.path.isdir(entry_path):
                 safe_rmtree(entry_path)
     os.makedirs(CACHE_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     print("[CACHE] All cached repos cleared")
 
 
@@ -197,6 +204,15 @@ def collect_codebase(root_path: str, max_chars: int = 30000) -> str:
     return "".join(collected) if collected else "[No code files found]"
 
 
+def is_within_cache_dir(path: str) -> bool:
+    """Security check: any non-git path we ever scan or read from MUST live
+    inside our own CACHE_DIR (i.e. something WE created via clone or upload).
+    This blocks arbitrary local-path access to the server's filesystem."""
+    real_path = os.path.realpath(path)
+    real_cache = os.path.realpath(CACHE_DIR)
+    return os.path.commonpath([real_path, real_cache]) == real_cache
+
+
 def resolve_target_path(raw_path: str):
     target_path = raw_path.strip()
 
@@ -215,10 +231,92 @@ def resolve_target_path(raw_path: str):
             raise HTTPException(status_code=408, detail="Repo clone/pull timed out")
         return resolved, display_name
 
-    if not os.path.isabs(target_path):
-        raise HTTPException(status_code=400, detail="Local path must be absolute")
+    # Non-git path: this must be a path WE generated (upload session),
+    # never a raw path supplied directly by a client. Reject anything else.
+    if not os.path.isabs(target_path) or not is_within_cache_dir(target_path):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid path. Use a git URL or upload a folder via /api/upload-folder."
+        )
+
+    if not os.path.exists(target_path):
+        raise HTTPException(status_code=404, detail="Uploaded session not found or expired")
 
     return target_path, None
+
+
+@app.post("/api/upload-folder")
+async def upload_folder(files: list[UploadFile] = File(...)):
+    """
+    Accepts files from a browser folder picker (e.g. <input type='file' webkitdirectory>).
+    Each UploadFile.filename is expected to carry the relative path
+    (browsers set this to 'topfolder/sub/file.ext' for directory uploads).
+    Files are saved into a fresh server-generated temp folder under CACHE_DIR —
+    never into a client-supplied path.
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="No files received")
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(status_code=413, detail=f"Too many files (max {MAX_UPLOAD_FILES})")
+
+    session_id = uuid.uuid4().hex[:16]
+    session_path = os.path.join(UPLOAD_DIR, session_id)
+    os.makedirs(session_path, exist_ok=True)
+
+    total_size = 0
+    saved_count = 0
+
+    try:
+        for f in files:
+            raw_name = f.filename or "unnamed_file"
+            rel_path = raw_name.replace("\\", "/").lstrip("/")
+
+            # strip any .. segments to prevent escaping session_path
+            safe_parts = [p for p in rel_path.split("/") if p not in ("", ".", "..")]
+            if not safe_parts:
+                continue
+            rel_path = "/".join(safe_parts)
+
+            dest_path = os.path.join(session_path, rel_path)
+            dest_real = os.path.realpath(dest_path)
+            if os.path.commonpath([dest_real, os.path.realpath(session_path)]) != os.path.realpath(session_path):
+                continue  # would escape session folder, skip silently
+
+            os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+
+            contents = await f.read()
+            if len(contents) > MAX_UPLOAD_FILE_SIZE:
+                continue  # skip oversized individual file
+            total_size += len(contents)
+            if total_size > MAX_UPLOAD_TOTAL_SIZE:
+                raise HTTPException(status_code=413, detail="Upload too large")
+
+            with open(dest_path, "wb") as out:
+                out.write(contents)
+            saved_count += 1
+
+    except HTTPException:
+        safe_rmtree(session_path)
+        raise
+    except Exception as e:
+        safe_rmtree(session_path)
+        raise HTTPException(status_code=500, detail=f"Upload failed: {e}")
+
+    if saved_count == 0:
+        safe_rmtree(session_path)
+        raise HTTPException(status_code=400, detail="No valid files were saved")
+
+    with _cache_lock:
+        # treat this like a "repo" entry so clear-cache / single-active-repo logic still applies
+        fake_hash = f"upload_{session_id}"
+        for h, p in list(_repo_path_map.items()):
+            if os.path.exists(p):
+                safe_rmtree(p)
+            _repo_path_map.pop(h, None)
+        _repo_path_map[fake_hash] = session_path
+
+    print(f"[UPLOAD] Saved {saved_count} files to {session_path}")
+    return {"path": session_path, "files_saved": saved_count}
 
 
 @app.post("/api/graph")
@@ -244,11 +342,15 @@ def chat(request: ChatRequest):
     codebase_context = collect_codebase(codebase_path)
 
     selected_file_context = ""
-    if request.selected_file and os.path.exists(request.selected_file):
-        content = read_file_safe(request.selected_file)
-        selected_file_context = f"""
+    if request.selected_file:
+        # selected_file is a relative path within the resolved codebase - resolve it safely
+        candidate = os.path.realpath(os.path.join(codebase_path, request.selected_file))
+        if os.path.commonpath([candidate, os.path.realpath(codebase_path)]) == os.path.realpath(codebase_path) \
+                and os.path.exists(candidate):
+            content = read_file_safe(candidate)
+            selected_file_context = f"""
 The user currently has this file selected/open:
-### Selected File: {os.path.basename(request.selected_file)}
+### Selected File: {os.path.basename(candidate)}
 ```
 {content}
 ```
@@ -286,7 +388,11 @@ def summarise(request: SummariseRequest):
     if not root_path:
         raise HTTPException(status_code=400, detail="No repository has been loaded yet")
 
-    full_path = os.path.join(root_path, request.filepath)
+    full_path = os.path.realpath(os.path.join(root_path, request.filepath))
+    real_root = os.path.realpath(root_path)
+
+    if os.path.commonpath([full_path, real_root]) != real_root:
+        raise HTTPException(status_code=403, detail="Invalid file path")
 
     if not os.path.exists(full_path):
         raise HTTPException(status_code=404, detail=f"File not found: {full_path}")
