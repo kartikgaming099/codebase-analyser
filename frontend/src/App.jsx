@@ -32,24 +32,37 @@ const GraphCanvas = React.memo(function GraphCanvas({ styledNodes, styledEdges, 
   const { fitView } = useReactFlow()
   const rfRef = useRef(null)
 
-  // --- precomputed maps, rebuilt only when styledEdges changes ---
-  const edgeMapRef = useRef({})        // edgeId → edge object
-  const adjacencyRef = useRef({})      // nodeId → Set of connected nodeIds
+  // useNodesState lets React Flow track drag positions internally
+  const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes)
+  const [edges, , onEdgesChange] = useEdgesState(styledEdges)
+
+  // sync when new data loads (new repo search)
+  useEffect(() => {
+    setNodes(styledNodes)
+  }, [styledNodes, setNodes])
+
+  useEffect(() => {
+    if (nodes.length > 0) {
+      const timer = setTimeout(() => {
+        fitView({ padding: 0.08, minZoom: 0.5, maxZoom: 1.1, duration: 400 })
+      }, 50)
+      return () => clearTimeout(timer)
+    }
+  }, [styledNodes.length, fitView])
+
+  // adjacency map — unchanged from Fix 1
+  const edgeMapRef = useRef({})
+  const adjacencyRef = useRef({})
 
   useEffect(() => {
     const edgeMap = {}
     const adjacency = {}
 
     styledEdges.forEach(edge => {
-      // map by edge id for fast lookup
       edgeMap[edge.id] = edge
-
-      // build adjacency — check all four possible ID fields
       const ids = [
-        edge.source,
-        edge.target,
-        edge.originalSource,
-        edge.originalTarget,
+        edge.source, edge.target,
+        edge.originalSource, edge.originalTarget,
       ].filter(Boolean)
 
       ids.forEach(nodeId => {
@@ -64,67 +77,44 @@ const GraphCanvas = React.memo(function GraphCanvas({ styledNodes, styledEdges, 
     adjacencyRef.current = adjacency
   }, [styledEdges])
 
-  useEffect(() => {
-    if (styledNodes.length > 0) {
-      const timer = setTimeout(() => {
-        fitView({ padding: 0.08, minZoom: 0.5, maxZoom: 1.1, duration: 400 })
-      }, 50)
-      return () => clearTimeout(timer)
-    }
-  }, [styledNodes.length, fitView])
-
-  const hoverTimeoutRef = useRef(null)
-
   function handleMouseEnter(_event, node) {
-    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current)
-    hoverTimeoutRef.current = setTimeout(() => {
-      if (node.data?.isFolder) return
-      const container = rfRef.current
-      if (!container) return
+    if (node.data?.isFolder) return
+    const container = rfRef.current
+    if (!container) return
+    const nodeId = node.id
+    const connectedNodes = adjacencyRef.current[nodeId] || new Set()
+    const edgeMap = edgeMapRef.current
 
-      const nodeId = node.id
-      const connectedNodes = adjacencyRef.current[nodeId] || new Set()
-      const edgeMap = edgeMapRef.current
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      const testId = edgeEl.getAttribute('data-testid') || ''
+      const edgeId = testId.replace('rf__edge-', '')
+      const edge = edgeMap[edgeId]
 
-      // highlight/dim edges — O(edges) but with O(1) lookup per edge
-      container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-        const testId = edgeEl.getAttribute('data-testid') || ''
-        const edgeId = testId.replace('rf__edge-', '')
-        const edge = edgeMap[edgeId]
+      if (!edge) {
+        edgeEl.classList.add('edge-dimmed')
+        edgeEl.classList.remove('edge-highlighted')
+        return
+      }
 
-        if (!edge) {
-          edgeEl.classList.add('edge-dimmed')
-          edgeEl.classList.remove('edge-highlighted')
-          return
-        }
+      const connected =
+        edge.source === nodeId || edge.target === nodeId ||
+        edge.originalSource === nodeId || edge.originalTarget === nodeId
 
-        const connected =
-          edge.source === nodeId ||
-          edge.target === nodeId ||
-          edge.originalSource === nodeId ||
-          edge.originalTarget === nodeId
+      if (connected) {
+        edgeEl.classList.remove('edge-dimmed')
+        edgeEl.classList.add('edge-highlighted')
+      } else {
+        edgeEl.classList.remove('edge-highlighted')
+        edgeEl.classList.add('edge-dimmed')
+      }
+    })
 
-        if (connected) {
-          edgeEl.classList.remove('edge-dimmed')
-          edgeEl.classList.add('edge-highlighted')
-        } else {
-          edgeEl.classList.remove('edge-highlighted')
-          if (styledEdges.length <= EDGE_VISIBILITY_THRESHOLD) {
-            edgeEl.classList.add('edge-dimmed')
-          }
-        }
-      })
-
-      // highlight/dim file nodes — O(1) per node using adjacency set
-      container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-        const testId = nodeEl.getAttribute('data-testid') || ''
-        const nId = testId.replace('rf__node-', '')
-        if (!nId) return
-
-        const isConnected = nId === nodeId || connectedNodes.has(nId)
-        nodeEl.style.opacity = isConnected ? '1' : '0.25'
-      })
-    }, 50)
+    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+      const testId = nodeEl.getAttribute('data-testid') || ''
+      const nId = testId.replace('rf__node-', '')
+      if (!nId) return
+      nodeEl.style.opacity = (nId === nodeId || connectedNodes.has(nId)) ? '1' : '0.25'
+    })
   }
 
   function handleMouseLeave() {
@@ -143,26 +133,32 @@ const GraphCanvas = React.memo(function GraphCanvas({ styledNodes, styledEdges, 
   return (
     <div ref={rfRef} style={{ width: '100%', height: '100%' }}>
       <ReactFlow
-        nodes={styledNodes}
-        edges={styledEdges}
+        nodes={nodes}
+        edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodeClick={onNodeClick}
         onNodeMouseEnter={handleMouseEnter}
         onNodeMouseLeave={handleMouseLeave}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
         elevateEdgesOnSelect={true}
         elevateNodesOnSelect={false}
         onlyRenderVisibleElements={true}
+        nodesDraggable={true}
+        selectNodesOnDrag={false}
         minZoom={0.1}
         maxZoom={2}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
         <Controls />
-        <MiniMap
-          nodeColor={getNodeColor}
-          style={{ background: '#1a1a1a', border: '1px solid #333' }}
-          maskColor="rgba(0,0,0,0.4)"
-        />
+        {styledNodes.length < 100 && (
+          <MiniMap
+            nodeColor={getNodeColor}
+            style={{ background: '#1a1a1a', border: '1px solid #333' }}
+            maskColor="rgba(0,0,0,0.4)"
+          />
+        )}
       </ReactFlow>
     </div>
   )
