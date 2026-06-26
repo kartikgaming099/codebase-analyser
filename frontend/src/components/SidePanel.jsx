@@ -1,31 +1,268 @@
-export default function SidePanel({ selectedFile, summary, loading, error, onClose }) {
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useChat } from '../hooks/useChat'
+
+export default function SidePanel({ selectedFile, codebasePath, onClose }) {
+  const { messages, loading, error, sendMessage, clearChat } = useChat()
+  const [input, setInput] = useState('')
+  const messagesEndRef = useRef(null)
+  const [width, setWidth] = useState(320)
+  const isResizing = useRef(false)
+  const startX = useRef(0)
+  const startWidth = useRef(0)
+
+  const handleMouseDown = useCallback((e) => {
+    isResizing.current = true
+    startX.current = e.clientX
+    startWidth.current = width
+    e.preventDefault()
+  }, [width])
+
+  useEffect(() => {
+    function onMouseMove(e) {
+      if (!isResizing.current) return
+      const delta = e.clientX - startX.current
+      const newWidth = Math.min(600, Math.max(260, startWidth.current + delta))
+      setWidth(newWidth)
+    }
+    function onMouseUp() {
+      isResizing.current = false
+    }
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [])
+
+
+  // auto-scroll to bottom when new message arrives
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  // when a new file is selected, clear chat and auto-ask for summary
+  useEffect(() => {
+    if (!selectedFile) return
+    clearChat()
+    sendMessage(
+      `Explain what this file does in 3 simple sentences.`,
+      codebasePath,
+      selectedFile
+    )
+  }, [selectedFile])
+
+  function handleSend() {
+    if (!input.trim() || loading) return
+    sendMessage(input.trim(), codebasePath, selectedFile)
+    setInput('')
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      handleSend()
+    }
+  }
+
   return (
     <div style={{
-      width: selectedFile ? '300px' : '0px',
-      minWidth: selectedFile ? '300px' : '0px',
+      width: selectedFile ? '320px' : '0px',
+      minWidth: selectedFile ? '320px' : '0px',
       height: '100%',
-      background: '#141414',
+      background: '#161b22',
       borderRight: '1px solid #2a2a2a',
-      color: '#e0e0e0',
       overflow: 'hidden',
-      transition: 'width 0.2s ease',
+      transition: 'width 0.2s ease, min-width 0.2s ease',
+      display: 'flex',
+      flexDirection: 'column',
       boxSizing: 'border-box',
       flexShrink: 0,
+      position: 'relative',
     }}>
-      <div style={{ padding: '20px', width: '300px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <span style={{ fontSize: '25px', color: '#ecece4', fontFamily: 'title' }}>AI SUMMARY</span>
-          <button onClick={onClose} style={{ background: 'none', border: '1px solid #333', color: '#888', borderRadius: '4px', cursor: 'pointer', padding: '2px 8px' }}>✕</button>
-        </div>
-        <h3 style={{ fontSize: '14px', fontFamily: 'monospace', color: '#569cd6', marginBottom: '12px', wordBreak: 'break-all' }}>
-          {selectedFile}
-        </h3>
-        {loading && (
-          <p style={{ color: '#666', fontSize: '13px' }}>Analyzing...</p>
-        )}
-        {error && <p style={{ color: '#e05252', fontSize: '13px',fontFamily:"monospace" }}>{error}</p>}
-        {summary && <p style={{ color: '#ccc', fontSize: '13px', lineHeight: '1.6', fontWeight:'600' }}>{summary}</p>}
-      </div>
+
+      {/* Drag handle — right edge of panel */}
+      {selectedFile && (
+        <div
+          onMouseDown={handleMouseDown}
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: 0,
+            width: '4px',
+            height: '100%',
+            cursor: 'col-resize',
+            background: 'transparent',
+            zIndex: 10,
+            transition: 'background 0.15s ease',
+          }}
+          onMouseEnter={e => e.currentTarget.style.background = '#58a6ff44'}
+          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+        />
+      )}
+
+      {selectedFile && (
+        <>
+          {/* Header */}
+          <div style={{
+            padding: '12px 16px',
+            borderBottom: '1px solid #2a2a2a',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0,
+            background: '#161b22',
+          }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '11px', color: '#555', fontFamily: 'monospace', marginBottom: '2px' }}>
+                AI CHAT
+              </div>
+              <div style={{
+                fontSize: '13px',
+                color: '#58a6ff',
+                fontFamily: 'monospace',
+                fontWeight: 500,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}>
+                {selectedFile.split('/').pop()}
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              style={{
+                background: 'none',
+                border: '1px solid #30363d',
+                color: '#555',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                padding: '2px 8px',
+                fontSize: '12px',
+                flexShrink: 0,
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          {/* Messages */}
+          <div style={{
+            flex: 1,
+            overflowY: 'auto',
+            padding: '12px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}>
+            {messages.map((msg, i) => (
+              <div key={i} style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start',
+              }}>
+                <div style={{
+                  fontSize: '10px',
+                  color: '#555',
+                  marginBottom: '3px',
+                  fontFamily: 'monospace',
+                }}>
+                  {msg.role === 'user' ? 'you' : 'ai'}
+                </div>
+                <div style={{
+                  maxWidth: '90%',
+                  padding: '8px 12px',
+                  borderRadius: msg.role === 'user'
+                    ? '12px 12px 2px 12px'
+                    : '12px 12px 12px 2px',
+                  background: msg.role === 'user' ? '#1f3a5f' : '#1e1e1e',
+                  border: `1px solid ${msg.role === 'user' ? '#2d5a8e' : '#2a2a2a'}`,
+                  color: '#e0e0e0',
+                  fontSize: '13px',
+                  lineHeight: '1.5',
+                  fontFamily: 'system-ui, sans-serif',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}>
+                  {msg.content}
+                </div>
+              </div>
+            ))}
+
+            {loading && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                <div style={{ fontSize: '10px', color: '#555', fontFamily: 'monospace' }}>ai</div>
+                <div style={{
+                  padding: '8px 12px',
+                  borderRadius: '12px 12px 12px 2px',
+                  background: '#1e1e1e',
+                  border: '1px solid #2a2a2a',
+                  color: '#555',
+                  fontSize: '13px',
+                }}>
+                  thinking...
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div style={{ color: '#e05252', fontSize: '12px', textAlign: 'center' }}>
+                {error}
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input */}
+          <div style={{
+            padding: '12px 16px',
+            borderTop: '1px solid #2a2a2a',
+            display: 'flex',
+            gap: '8px',
+            flexShrink: 0,
+            background: '#161b22',
+          }}>
+            <textarea
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask about this file..."
+              rows={1}
+              style={{
+                flex: 1,
+                background: '#0d1117',
+                border: '1px solid #30363d',
+                borderRadius: '8px',
+                color: '#e0e0e0',
+                fontSize: '13px',
+                padding: '8px 12px',
+                resize: 'none',
+                fontFamily: 'system-ui, sans-serif',
+                outline: 'none',
+                lineHeight: '1.4',
+              }}
+            />
+            <button
+              onClick={handleSend}
+              disabled={loading || !input.trim()}
+              style={{
+                background: loading || !input.trim() ? '#1a1a1a' : '#1f3a5f',
+                border: '1px solid #30363d',
+                borderRadius: '8px',
+                color: loading || !input.trim() ? '#444' : '#58a6ff',
+                cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
+                padding: '8px 12px',
+                fontSize: '13px',
+                flexShrink: 0,
+                transition: 'all 0.15s ease',
+              }}
+            >
+              ↑
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

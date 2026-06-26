@@ -1,14 +1,15 @@
 import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow, useEdgesState, useNodesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { useAISummary } from './hooks/useAISummary'
+import react, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
+// import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
 import FileNode from './components/FileNode'
 import FolderNode from './components/FolderNode'
 import WelcomeScreen from './components/WelcomeScreen'
 import LocalFolderButton from './components/LocalFolderButton'
+// import { useChat } from './hooks/useChat'
 
 const nodeTypes = {
   fileNode: FileNode,
@@ -28,7 +29,7 @@ function getNodeColor(node) {
   return MINIMAP_COLORS[ext] || '#569cd6'
 }
 
-const GraphCanvas = React.memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
+const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
   const { fitView } = useReactFlow()
   const rfRef = useRef(null)
 
@@ -171,10 +172,15 @@ function getParentFolder(filePath) {
 
 
 export default function App() {
-  const { nodes, edges, loading, error, loadGraph, hasSearched } = useGraphData()
-  const { summary, loadingSummary, summaryError, fetchSummary } = useAISummary()
+  const { nodes, edges, loading, error, loadGraph, hasSearched, currentPath } = useGraphData()
+  // const { summary, loadingSummary, summaryError, fetchSummary } = useAISummary()
   const [selectedFile, setSelectedFile] = useState(null)
+  const [codebasePath, setCodebasePath] = useState('')
   const [repoName, setRepoName] = useState('repo visualiser')
+
+  useEffect(() => {
+    if (currentPath) setCodebasePath(currentPath)
+  }, [currentPath])
 
   useEffect(() => {
     const savedUrl = localStorage.getItem('repo-visualiser-last-url')
@@ -188,6 +194,7 @@ export default function App() {
     const parts = url.replace(/\/$/, '').split('/')
     const name = parts[parts.length - 1] || url
     setRepoName(name)
+    setCodebasePath(url)
     loadGraph(url)
   }
 
@@ -201,8 +208,8 @@ export default function App() {
   const handleNodeClick = useCallback((_event, node) => {
     if (node.data?.isFolder) return
     setSelectedFile(node.id)
-    fetchSummary(node.id)
-  }, [fetchSummary])
+    // fetchSummary(node.id)
+  }, [])
 
   const styledEdges = useMemo(() => edges.map((edge) => {
     const sourceParent = getParentFolder(edge.source)
@@ -246,7 +253,7 @@ export default function App() {
   // console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
   return (
     <div style={{
-      position: 'fixed',
+      position: 'relative',
       top: 0,
       left: 0,
       width: '100vw',
@@ -258,9 +265,10 @@ export default function App() {
 
       <SidePanel
         selectedFile={selectedFile}
-        summary={summary}
-        loading={loadingSummary}
-        error={summaryError}
+        codebasePath={codebasePath}
+        // summary={summary}
+        // loading={loadingSummary}
+        // error={summaryError}
         onClose={() => setSelectedFile(null)}
       />
 
@@ -284,6 +292,7 @@ export default function App() {
               const parts = path.replace(/\\/g, '/').split('/')
               const name = parts[parts.length - 1] || 'local folder'
               setRepoName(name)
+              setCodebasePath(path)
               loadGraph(path)
             }}
           />

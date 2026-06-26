@@ -18,10 +18,14 @@ export function useGraphData() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [hasSearched, setHasSearched] = useState(false)
+  const [currentPath, setCurrentPath] = useState(() => {
+  return sessionStorage.getItem('repo-visualiser-last-url') || ''
+})
 
   const loadGraph = useCallback(async (target, persist = true) => {
     if (!target) return
 
+    setCurrentPath(target)
     setLoading(true)
     setError(null)
     setHasSearched(true)
@@ -67,5 +71,5 @@ try {
     }
   }, [loadGraph])
 
-  return { nodes, edges, loading, error, loadGraph, hasSearched }
+  return { nodes, edges, loading, error, loadGraph, hasSearched, currentPath }
 }
