@@ -1,4 +1,4 @@
-const NODE_WIDTH = 190
+const NODE_WIDTH = 170
 const NODE_HEIGHT = 90
 const H_GAP = 30
 const V_GAP = 40

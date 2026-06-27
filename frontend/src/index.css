@@ -76,3 +76,7 @@ html, body, #root {
 .react-flow__node-folderNode > div {
   pointer-events: all !important;
 }
+
+.react-flow__node-fileNode {
+  overflow: visible !important;
+}

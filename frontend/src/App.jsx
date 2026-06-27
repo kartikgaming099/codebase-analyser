@@ -20,27 +20,64 @@ const EDGE_VISIBILITY_THRESHOLD = 1500
 
 // outside GraphCanvas, at module level
 const MINIMAP_COLORS = {
-  py: '#3572A5', js: '#f1e05a',
-  jsx: '#61dafb', ts: '#3178c6'
+  py: '#3572A5',
+  js: '#f1e05a',
+  jsx: '#61dafb',
+  ts: '#3178c6',
+  tsx: '#3178c6',
+  css: '#563d7c',
+  scss: '#c6538c',
+  html: '#e34c26',
+  json: '#cbcb41',
+  md: '#aaaaaa',
+  svg: '#ffb13b',
+  png: '#a0a0a0',
+  jpg: '#a0a0a0',
+  txt: '#8b949e',
+  yml: '#cb171e',
+  yaml: '#cb171e',
+  sh: '#4eaa25',
+  go: '#00ADD8',
+  rs: '#ce412b',
+  java: '#b07219',
+  rb: '#701516',
+  php: '#4f5d95',
 }
 
 function getNodeColor(node) {
-  const ext = node.data?.label?.split('.').pop()
-  return MINIMAP_COLORS[ext] || '#569cd6'
+  if (node.data?.isFolder) return '#0077d846'  // yellow for folders
+  const label = node.data?.label || ''
+  const parts = label.split('.')
+  const ext = parts.length > 1 ? parts.pop() : ''
+  return MINIMAP_COLORS[ext] || '#8b949e'  // grey as default for unknown extensions
 }
 
-const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick }) {
+const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNodeClick, showEdges }) {
   const { fitView } = useReactFlow()
   const rfRef = useRef(null)
 
   // useNodesState lets React Flow track drag positions internally
   const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes)
-  const [edges, , onEdgesChange] = useEdgesState(styledEdges)
+  const [edges, setEdges, onEdgesChange] = useEdgesState(styledEdges)
 
   // sync when new data loads (new repo search)
   useEffect(() => {
     setNodes(styledNodes)
   }, [styledNodes, setNodes])
+
+    useEffect(() => {
+    setEdges(styledEdges)
+  }, [styledEdges, setEdges])
+
+    useEffect(() => {
+    const container = rfRef.current
+    if (!container) return
+
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      edgeEl.style.opacity = showEdges ? '' : '0'
+      edgeEl.style.pointerEvents = showEdges ? '' : 'none'
+    })
+  }, [showEdges])
 
   useEffect(() => {
     if (nodes.length > 0) {
@@ -78,58 +115,67 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
     adjacencyRef.current = adjacency
   }, [styledEdges])
 
-  function handleMouseEnter(_event, node) {
-    if (node.data?.isFolder) return
-    const container = rfRef.current
-    if (!container) return
-    const nodeId = node.id
-    const connectedNodes = adjacencyRef.current[nodeId] || new Set()
-    const edgeMap = edgeMapRef.current
+function handleMouseEnter(_event, node) {
+  if (node.data?.isFolder) return
+  const container = rfRef.current
+  if (!container) return
+  const nodeId = node.id
+  const connectedNodes = adjacencyRef.current[nodeId] || new Set()
+  const edgeMap = edgeMapRef.current
 
-    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-      const testId = edgeEl.getAttribute('data-testid') || ''
-      const edgeId = testId.replace('rf__edge-', '')
-      const edge = edgeMap[edgeId]
+  container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+    const testId = edgeEl.getAttribute('data-testid') || ''
+    const edgeId = testId.replace('rf__edge-', '')
+    const edge = edgeMap[edgeId]
 
-      if (!edge) {
-        edgeEl.classList.add('edge-dimmed')
-        edgeEl.classList.remove('edge-highlighted')
-        return
+    if (!edge) {
+      edgeEl.classList.add('edge-dimmed')
+      edgeEl.classList.remove('edge-highlighted')
+      return
+    }
+
+    const connected =
+      edge.source === nodeId || edge.target === nodeId ||
+      edge.originalSource === nodeId || edge.originalTarget === nodeId
+
+    if (connected) {
+      edgeEl.classList.remove('edge-dimmed')
+      edgeEl.classList.add('edge-highlighted')
+      edgeEl.style.opacity = '1'         // ← always show connected edges
+      edgeEl.style.pointerEvents = ''    // ← re-enable pointer events
+    } else {
+      edgeEl.classList.remove('edge-highlighted')
+      edgeEl.classList.add('edge-dimmed')
+      // if edges are globally off, keep unconnected ones hidden
+      if (!showEdges) {
+        edgeEl.style.opacity = '0'
       }
+    }
+  })
 
-      const connected =
-        edge.source === nodeId || edge.target === nodeId ||
-        edge.originalSource === nodeId || edge.originalTarget === nodeId
+  container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+    const testId = nodeEl.getAttribute('data-testid') || ''
+    const nId = testId.replace('rf__node-', '')
+    if (!nId) return
+    nodeEl.style.opacity = (nId === nodeId || connectedNodes.has(nId)) ? '1' : '0.25'
+  })
+}
 
-      if (connected) {
-        edgeEl.classList.remove('edge-dimmed')
-        edgeEl.classList.add('edge-highlighted')
-      } else {
-        edgeEl.classList.remove('edge-highlighted')
-        edgeEl.classList.add('edge-dimmed')
-      }
-    })
+function handleMouseLeave() {
+  const container = rfRef.current
+  if (!container) return
 
-    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-      const testId = nodeEl.getAttribute('data-testid') || ''
-      const nId = testId.replace('rf__node-', '')
-      if (!nId) return
-      nodeEl.style.opacity = (nId === nodeId || connectedNodes.has(nId)) ? '1' : '0.25'
-    })
-  }
+  container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+    edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
+    // restore based on current showEdges state
+    edgeEl.style.opacity = showEdges ? '' : '0'
+    edgeEl.style.pointerEvents = showEdges ? '' : 'none'
+  })
 
-  function handleMouseLeave() {
-    const container = rfRef.current
-    if (!container) return
-
-    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-      edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
-    })
-
-    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-      nodeEl.style.opacity = '1'
-    })
-  }
+  container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+    nodeEl.style.opacity = '1'
+  })
+}
 
   return (
     <div ref={rfRef} style={{ width: '100%', height: '100%' }}>
@@ -153,13 +199,18 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
         <Controls />
-        {styledNodes.length < 100 && (
-          <MiniMap
-            nodeColor={getNodeColor}
-            style={{ background: '#1a1a1a', border: '1px solid #333' }}
-            maskColor="rgba(0,0,0,0.4)"
-          />
-        )}
+        {/* {styledNodes.length < 100 && ( */}
+        <MiniMap
+          nodeColor={getNodeColor}
+          nodeStrokeColor={(node) => {
+            if (node.data?.isFolder) return 'transparent'
+            return 'transparent'
+          }}
+          nodeStrokeWidth={0}
+          style={{ background: '#1a1a1a', border: '1px solid #333' }}
+          maskColor="rgba(0,0,0,0.4)"
+        />
+        {/* ) */}
       </ReactFlow>
     </div>
   )
@@ -173,10 +224,10 @@ function getParentFolder(filePath) {
 
 export default function App() {
   const { nodes, edges, loading, error, loadGraph, hasSearched, currentPath } = useGraphData()
-  // const { summary, loadingSummary, summaryError, fetchSummary } = useAISummary()
   const [selectedFile, setSelectedFile] = useState(null)
   const [codebasePath, setCodebasePath] = useState('')
   const [repoName, setRepoName] = useState('repo visualiser')
+  const [showEdges, setShowEdges] = useState(true)
 
   useEffect(() => {
     if (currentPath) setCodebasePath(currentPath)
@@ -232,7 +283,7 @@ export default function App() {
       style: {
         stroke: isCrossFolder ? '#f0883e' : '#79c0ff',
         strokeWidth: isCrossFolder ? 2.5 : 2,
-        opacity: showByDefault ? (isCrossFolder ? 0.9 : 0.85) : 0
+        opacity: showByDefault ? (isCrossFolder ? 0.9 : 0.85) : 0,
       },
       // zIndex: isCrossFolder ? 10000 : 1,
     }
@@ -296,6 +347,34 @@ export default function App() {
               loadGraph(path)
             }}
           />
+          
+          <button
+            onClick={() => setShowEdges(prev => !prev)}
+            title={showEdges ? 'Hide edges' : 'Show edges'}
+            style={{
+              height: '34px',
+              padding: '0 12px',
+              borderRadius: '6px',
+              border: '1px solid #30363d',
+              background: showEdges ? '#1f3a5f' : 'transparent',
+              color: showEdges ? '#58a6ff' : '#8b949e',
+              cursor: 'pointer',
+              fontFamily: 'monospace',
+              fontSize: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'all 0.15s ease',
+              flexShrink: 0,
+            }}
+          >
+            <i
+              className={showEdges ? 'ti ti-git-merge' : 'ti ti-git-merge'}
+              style={{ fontSize: '14px' }}
+              aria-hidden="true"
+            />
+            {showEdges ? 'Edges On' : 'Edges Off'}
+          </button>
 
           <button
             onClick={() => {
@@ -370,6 +449,7 @@ export default function App() {
               styledNodes={styledNodes}
               styledEdges={styledEdges}
               onNodeClick={handleNodeClick}
+              showEdges={showEdges}
             // onPaneClick={handlePaneClick}
             // onNodeMouseEnter={(_event, node) => setHoveredNode(node.id)}
             // onNodeMouseLeave={() => (null)}
