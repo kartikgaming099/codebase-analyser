@@ -4,49 +4,68 @@ import { useChat } from '../hooks/useChat'
 export default function SidePanel({ selectedFile, codebasePath, onClose }) {
   const { messages, loading, error, sendMessage, clearChat } = useChat()
   const [input, setInput] = useState('')
-  const messagesEndRef = useRef(null)
   const [width, setWidth] = useState(320)
-  const isResizing = useRef(false)
+  const [isResizing, setIsResizing] = useState(false)
+  const messagesEndRef = useRef(null)
+  // const isResizing = useRef(false)
   const startX = useRef(0)
   const startWidth = useRef(0)
+  const [isMaximized, setIsMaximized] = useState(false)
+  const prevWidth = useRef(320)
 
+  // drag-to-resize logic
   const handleMouseDown = useCallback((e) => {
-    isResizing.current = true
+    setIsResizing(true)
     startX.current = e.clientX
     startWidth.current = width
     e.preventDefault()
   }, [width])
 
   useEffect(() => {
+    if (!isResizing) return
+
     function onMouseMove(e) {
-      if (!isResizing.current) return
       const delta = e.clientX - startX.current
-      const newWidth = Math.min(600, Math.max(260, startWidth.current + delta))
+      const newWidth = Math.min(
+        window.innerWidth - 20,   // ← nearly fullscreen
+        Math.max(260, startWidth.current + delta)
+      )
       setWidth(newWidth)
     }
+
     function onMouseUp() {
-      isResizing.current = false
+      setIsResizing(false)
     }
+
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseup', onMouseUp)
+
     return () => {
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
     }
-  }, [])
+  }, [isResizing])
 
+  function toggleMaximize() {
+    if (isMaximized) {
+      setWidth(prevWidth.current)
+      setIsMaximized(false)
+    } else {
+      prevWidth.current = width
+      setWidth(window.innerWidth - 20)
+      setIsMaximized(true)
+    }
+  }
 
-  // auto-scroll to bottom when new message arrives
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // when a new file is selected, clear chat and auto-ask for summary
   useEffect(() => {
     if (!selectedFile) return
     clearChat()
     sendMessage(
-      `Explain what this file does in 3 simple sentences.`,
+      'Explain what this file does in 3 simple sentences.',
       codebasePath,
       selectedFile
     )
@@ -67,13 +86,13 @@ export default function SidePanel({ selectedFile, codebasePath, onClose }) {
 
   return (
     <div style={{
-      width: selectedFile ? '320px' : '0px',
-      minWidth: selectedFile ? '320px' : '0px',
+      width: selectedFile ? `${width}px` : '0px',
+      minWidth: selectedFile ? `${width}px` : '0px',
       height: '100%',
       background: '#161b22',
       borderRight: '1px solid #2a2a2a',
       overflow: 'hidden',
-      transition: 'width 0.2s ease, min-width 0.2s ease',
+      transition: isResizing ? 'none' : 'width 0.2s ease, min-width 0.2s ease',
       display: 'flex',
       flexDirection: 'column',
       boxSizing: 'border-box',
@@ -85,6 +104,7 @@ export default function SidePanel({ selectedFile, codebasePath, onClose }) {
       {selectedFile && (
         <div
           onMouseDown={handleMouseDown}
+          onDoubleClick={toggleMaximize}
           style={{
             position: 'absolute',
             right: 0,

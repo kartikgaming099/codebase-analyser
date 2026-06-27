@@ -69,7 +69,7 @@ export default function LocalFolderButton({ onGraphReady }) {
           height: '34px',
           borderRadius: '6px',
           border: '1px solid #30363d',
-          background: 'transparent',
+          background: '#21262d',
           color: uploading ? '#444' : '#8b949e',
           cursor: uploading ? 'not-allowed' : 'pointer',
           fontFamily: 'monospace',
