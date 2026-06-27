@@ -1,4 +1,4 @@
-import ReactFlow, { MarkerType, Background, Controls, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow, useEdgesState, useNodesState } from 'reactflow'
+import ReactFlow, { MarkerType, Background, Controls, ControlButton, BackgroundVariant, MiniMap, ReactFlowProvider, useReactFlow, useEdgesState, useNodesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
 import react, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
@@ -59,17 +59,74 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
   // useNodesState lets React Flow track drag positions internally
   const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(styledEdges)
+  const [isDraggable, setIsDraggable] = useState(false)  // ← false = locked by default
+  const historyRef = useRef([])      // stack of past node positions
+  const futureRef = useRef([])       // stack of undone positions
+  const MAX_HISTORY = 5000
+
+  function snapshotPositions(currentNodes) {
+    return currentNodes
+      .filter(n => !n.data?.isFolder)
+      .map(n => ({ id: n.id, position: { ...n.position } }))
+  }
+
+  function applySnapshot(snapshot, currentNodes) {
+    const posMap = {}
+    snapshot.forEach(s => { posMap[s.id] = s.position })
+    return currentNodes.map(n => posMap[n.id]
+      ? { ...n, position: posMap[n.id] }
+      : n
+    )
+  }
+
+  function handleUndo() {
+    if (historyRef.current.length === 0) return
+    const prev = historyRef.current.pop()
+    futureRef.current.push(snapshotPositions(nodes))
+    setNodes(applySnapshot(prev, nodes))
+  }
+
+  function handleRedo() {
+    if (futureRef.current.length === 0) return
+    const next = futureRef.current.pop()
+    historyRef.current.push(snapshotPositions(nodes))
+    setNodes(applySnapshot(next, nodes))
+  }
+
+  function handleNodeDragStop(_event, _node) {
+    // save current positions to history before they change
+    historyRef.current.push(snapshotPositions(nodes))
+    if (historyRef.current.length > MAX_HISTORY) {
+      historyRef.current.shift()  // remove oldest if over limit
+    }
+    futureRef.current = []  // clear redo stack on new action
+  }
+
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        handleUndo()
+      }
+      if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'z')) {
+        e.preventDefault()
+        handleRedo()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [nodes])
 
   // sync when new data loads (new repo search)
   useEffect(() => {
     setNodes(styledNodes)
   }, [styledNodes, setNodes])
 
-    useEffect(() => {
+  useEffect(() => {
     setEdges(styledEdges)
   }, [styledEdges, setEdges])
 
-    useEffect(() => {
+  useEffect(() => {
     const container = rfRef.current
     if (!container) return
 
@@ -115,67 +172,67 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
     adjacencyRef.current = adjacency
   }, [styledEdges])
 
-function handleMouseEnter(_event, node) {
-  if (node.data?.isFolder) return
-  const container = rfRef.current
-  if (!container) return
-  const nodeId = node.id
-  const connectedNodes = adjacencyRef.current[nodeId] || new Set()
-  const edgeMap = edgeMapRef.current
+  function handleMouseEnter(_event, node) {
+    if (node.data?.isFolder) return
+    const container = rfRef.current
+    if (!container) return
+    const nodeId = node.id
+    const connectedNodes = adjacencyRef.current[nodeId] || new Set()
+    const edgeMap = edgeMapRef.current
 
-  container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-    const testId = edgeEl.getAttribute('data-testid') || ''
-    const edgeId = testId.replace('rf__edge-', '')
-    const edge = edgeMap[edgeId]
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      const testId = edgeEl.getAttribute('data-testid') || ''
+      const edgeId = testId.replace('rf__edge-', '')
+      const edge = edgeMap[edgeId]
 
-    if (!edge) {
-      edgeEl.classList.add('edge-dimmed')
-      edgeEl.classList.remove('edge-highlighted')
-      return
-    }
-
-    const connected =
-      edge.source === nodeId || edge.target === nodeId ||
-      edge.originalSource === nodeId || edge.originalTarget === nodeId
-
-    if (connected) {
-      edgeEl.classList.remove('edge-dimmed')
-      edgeEl.classList.add('edge-highlighted')
-      edgeEl.style.opacity = '1'         // ← always show connected edges
-      edgeEl.style.pointerEvents = ''    // ← re-enable pointer events
-    } else {
-      edgeEl.classList.remove('edge-highlighted')
-      edgeEl.classList.add('edge-dimmed')
-      // if edges are globally off, keep unconnected ones hidden
-      if (!showEdges) {
-        edgeEl.style.opacity = '0'
+      if (!edge) {
+        edgeEl.classList.add('edge-dimmed')
+        edgeEl.classList.remove('edge-highlighted')
+        return
       }
-    }
-  })
 
-  container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-    const testId = nodeEl.getAttribute('data-testid') || ''
-    const nId = testId.replace('rf__node-', '')
-    if (!nId) return
-    nodeEl.style.opacity = (nId === nodeId || connectedNodes.has(nId)) ? '1' : '0.25'
-  })
-}
+      const connected =
+        edge.source === nodeId || edge.target === nodeId ||
+        edge.originalSource === nodeId || edge.originalTarget === nodeId
 
-function handleMouseLeave() {
-  const container = rfRef.current
-  if (!container) return
+      if (connected) {
+        edgeEl.classList.remove('edge-dimmed')
+        edgeEl.classList.add('edge-highlighted')
+        edgeEl.style.opacity = '1'         // ← always show connected edges
+        edgeEl.style.pointerEvents = ''    // ← re-enable pointer events
+      } else {
+        edgeEl.classList.remove('edge-highlighted')
+        edgeEl.classList.add('edge-dimmed')
+        // if edges are globally off, keep unconnected ones hidden
+        if (!showEdges) {
+          edgeEl.style.opacity = '0'
+        }
+      }
+    })
 
-  container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
-    edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
-    // restore based on current showEdges state
-    edgeEl.style.opacity = showEdges ? '' : '0'
-    edgeEl.style.pointerEvents = showEdges ? '' : 'none'
-  })
+    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+      const testId = nodeEl.getAttribute('data-testid') || ''
+      const nId = testId.replace('rf__node-', '')
+      if (!nId) return
+      nodeEl.style.opacity = (nId === nodeId || connectedNodes.has(nId)) ? '1' : '0.25'
+    })
+  }
 
-  container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
-    nodeEl.style.opacity = '1'
-  })
-}
+  function handleMouseLeave() {
+    const container = rfRef.current
+    if (!container) return
+
+    container.querySelectorAll('.react-flow__edge').forEach(edgeEl => {
+      edgeEl.classList.remove('edge-dimmed', 'edge-highlighted')
+      // restore based on current showEdges state
+      edgeEl.style.opacity = showEdges ? '' : '0'
+      edgeEl.style.pointerEvents = showEdges ? '' : 'none'
+    })
+
+    container.querySelectorAll('.react-flow__node-fileNode').forEach(nodeEl => {
+      nodeEl.style.opacity = '1'
+    })
+  }
 
   return (
     <div ref={rfRef} style={{ width: '100%', height: '100%' }}>
@@ -192,13 +249,43 @@ function handleMouseLeave() {
         elevateEdgesOnSelect={true}
         elevateNodesOnSelect={false}
         onlyRenderVisibleElements={true}
-        nodesDraggable={true}
+        nodesDraggable={isDraggable}
+        elementsSelectable={isDraggable}
         selectNodesOnDrag={false}
+        onNodeDragStop={handleNodeDragStop}
         minZoom={0.1}
         maxZoom={2}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#2a2a2a" />
-        <Controls />
+        <Controls showInteractive={false}>
+          <ControlButton
+            onClick={() => setIsDraggable(prev => !prev)}
+            title={isDraggable ? 'Lock canvas' : 'Unlock canvas'}
+            style={{
+              background: isDraggable ? 'rgba(88,166,255,0.15)' : 'transparent',
+            }}
+          >
+            <i
+              className={isDraggable ? 'ti ti-lock-open' : 'ti ti-lock'}
+              style={{ fontSize: '14px', color: isDraggable ? '#58a6ff' : '#8b949e' }}
+              aria-hidden="true"
+            />
+          </ControlButton>
+
+          <ControlButton
+            onClick={handleUndo}
+            title="Undo (Ctrl+Z)"
+          >
+            <i className="ti ti-arrow-back-up" style={{ fontSize: '14px' }} aria-hidden="true" />
+          </ControlButton>
+
+          <ControlButton
+            onClick={handleRedo}
+            title="Redo (Ctrl+Y)"
+          >
+            <i className="ti ti-arrow-forward-up" style={{ fontSize: '14px' }} aria-hidden="true" />
+          </ControlButton>
+        </Controls>
         {/* {styledNodes.length < 100 && ( */}
         <MiniMap
           nodeColor={getNodeColor}
@@ -347,7 +434,7 @@ export default function App() {
               loadGraph(path)
             }}
           />
-          
+
           <button
             onClick={() => setShowEdges(prev => !prev)}
             title={showEdges ? 'Hide edges' : 'Show edges'}
