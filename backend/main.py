@@ -37,6 +37,7 @@ _last_loaded_root = {"path": None}   # tracks last resolved root, used by /api/s
 MAX_UPLOAD_FILES = 5000
 MAX_UPLOAD_FILE_SIZE = 5 * 1024 * 1024   # 5MB per file
 MAX_UPLOAD_TOTAL_SIZE = 200 * 1024 * 1024  # 200MB total per upload
+SKIP_DIR_NAMES = {'venv', '__pycache__', '.git', 'node_modules', '.venv', 'env', 'dist', 'build', '.next'}
 
 
 def safe_rmtree(path: str, retries: int = 3, delay: float = 0.4):
@@ -275,6 +276,8 @@ async def upload_folder(files: list[UploadFile] = File(...)):
             safe_parts = [p for p in rel_path.split("/") if p not in ("", ".", "..")]
             if not safe_parts:
                 continue
+            if any(part in SKIP_DIR_NAMES for part in safe_parts):
+                continue  # skip files inside junk/skip directories (safety net, frontend already filters these)
             rel_path = "/".join(safe_parts)
 
             dest_path = os.path.join(session_path, rel_path)

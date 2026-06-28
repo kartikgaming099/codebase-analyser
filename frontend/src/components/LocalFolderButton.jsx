@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react'
 
+const SKIP_DIR_NAMES = ['node_modules', '.git', '__pycache__', 'venv', '.venv', 'env', 'dist', 'build', '.next']
+
+function shouldSkip(relativePath) {
+  const parts = relativePath.split('/')
+  return parts.some(p => SKIP_DIR_NAMES.includes(p))
+}
+
 export default function LocalFolderButton({ onGraphReady }) {
   const inputRef = useRef(null)
   const [uploading, setUploading] = useState(false)
@@ -13,13 +20,16 @@ export default function LocalFolderButton({ onGraphReady }) {
     const files = Array.from(e.target.files)
     if (files.length === 0) return
 
+    const filteredFiles = files.filter(file => !shouldSkip(file.webkitRelativePath || file.name))
+    if (filteredFiles.length === 0) return
+
     setUploading(true)
     setError(null)
 
     try {
       // Step 1 — upload files to backend
       const formData = new FormData()
-      files.forEach(file => {
+      filteredFiles.forEach(file => {
         formData.append('files', file, file.webkitRelativePath || file.name)
       })
 
