@@ -16,48 +16,61 @@ export default function LocalFolderButton({ onGraphReady }) {
     inputRef.current?.click()
   }
 
-  async function handleFolderSelect(e) {
-    const files = Array.from(e.target.files)
-    if (files.length === 0) return
+ async function handleFolderSelect(e) {
+  const allFiles = Array.from(e.target.files)
+  if (allFiles.length === 0) return
 
-    const filteredFiles = files.filter(file => !shouldSkip(file.webkitRelativePath || file.name))
-    if (filteredFiles.length === 0) return
+  // filter out node_modules, .git, and other junk
+  const SKIP_FOLDERS = ['node_modules', '.git', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next']
 
-    setUploading(true)
-    setError(null)
+  const files = allFiles.filter(file => {
+    const path = file.webkitRelativePath || file.name
+    return !SKIP_FOLDERS.some(skip => path.split('/').includes(skip))
+  })
 
-    try {
-      // Step 1 — upload files to backend
-      const formData = new FormData()
-      filteredFiles.forEach(file => {
-        formData.append('files', file, file.webkitRelativePath || file.name)
-      })
+  console.log(`Filtered: ${allFiles.length} → ${files.length} files`)
 
-      const uploadRes = await fetch('http://127.0.0.1:8000/api/upload-folder', {
-        method: 'POST',
-        body: formData,
-      })
-
-      if (!uploadRes.ok) {
-        const err = await uploadRes.json()
-        throw new Error(err.detail || 'Upload failed')
-      }
-
-      const { path, files_saved } = await uploadRes.json()
-      console.log(`Uploaded ${files_saved} files, path: ${path}`)
-
-      // Step 2 — call /api/graph with the returned path
-      onGraphReady(path)
-
-    } catch (err) {
-      console.error('Local folder upload failed:', err)
-      setError(err.message)
-    } finally {
-      setUploading(false)
-      // reset input so same folder can be re-selected
-      e.target.value = ''
-    }
+  if (files.length === 0) {
+    setError('No valid files found after filtering')
+    return
   }
+
+  // get repo name from first file
+  const firstPath = files[0]?.webkitRelativePath || files[0]?.name || ''
+  const repoName = firstPath.split('/')[0] || 'local folder'
+
+  setUploading(true)
+  setError(null)
+
+  try {
+    const formData = new FormData()
+    files.forEach(file => {
+      formData.append('files', file, file.webkitRelativePath || file.name)
+    })
+
+    const uploadRes = await fetch('http://127.0.0.1:8000/api/upload-folder', {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!uploadRes.ok) {
+      const err = await uploadRes.json()
+      throw new Error(err.detail || 'Upload failed')
+    }
+
+    const { path, files_saved } = await uploadRes.json()
+    console.log(`Uploaded ${files_saved} files, repoName: ${repoName}`)
+
+    onGraphReady(path, repoName)
+
+  } catch (err) {
+    console.error('Local folder upload failed:', err)
+    setError(err.message)
+  } finally {
+    setUploading(false)
+    e.target.value = ''
+  }
+}
 
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
