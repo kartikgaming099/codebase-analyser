@@ -1,13 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useChat } from '../hooks/useChat'
 
-export default function SidePanel({ selectedFile, codebasePath, onClose }) {
-  const { messages, loading, error, sendMessage, clearChat } = useChat()
+function getRelatedFiles(filePath, edges) {
+  const related = new Set()
+  edges.forEach(e => {
+    if (e.originalSource === filePath) related.add(e.originalTarget)
+    if (e.originalTarget === filePath) related.add(e.originalSource)
+  })
+  return Array.from(related)
+}
+
+export default function SidePanel({ selectedFile, codebasePath, edges = [], onClose }) {
+  const { messages, loading, error, sendMessage, clearChat, openFile } = useChat()
   const [input, setInput] = useState('')
   const [width, setWidth] = useState(320)
   const [isResizing, setIsResizing] = useState(false)
   const messagesEndRef = useRef(null)
-  // const isResizing = useRef(false)
   const startX = useRef(0)
   const startWidth = useRef(0)
   const [isMaximized, setIsMaximized] = useState(false)
@@ -61,19 +69,19 @@ export default function SidePanel({ selectedFile, codebasePath, onClose }) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
+  // Opens (or restores from cache) the chat thread for the newly selected file.
+  // related files / isolation are computed from the graph's actual edges,
+  // so the AI gets real dependency info instead of guessing.
   useEffect(() => {
     if (!selectedFile) return
-    clearChat()
-    sendMessage(
-      'Explain what this file does in 3 simple sentences.',
-      codebasePath,
-      selectedFile
-    )
+    const relatedFiles = getRelatedFiles(selectedFile, edges)
+    openFile(selectedFile, codebasePath, relatedFiles, relatedFiles.length === 0)
   }, [selectedFile])
 
   function handleSend() {
     if (!input.trim() || loading) return
-    sendMessage(input.trim(), codebasePath, selectedFile)
+    const relatedFiles = getRelatedFiles(selectedFile, edges)
+    sendMessage(input.trim(), codebasePath, selectedFile, relatedFiles, relatedFiles.length === 0)
     setInput('')
   }
 

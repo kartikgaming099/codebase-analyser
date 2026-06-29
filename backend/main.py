@@ -83,10 +83,17 @@ app.add_middleware(
 class PathRequest(BaseModel):
     path: str
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
 class ChatRequest(BaseModel):
     question: str
     codebase_path: str
     selected_file: str | None = None
+    history: list[ChatMessage] = []
+    related_files: list[str] = []   # paths of files directly connected via graph edges
+    is_isolated: bool = False        # true if selected_file has zero edges in the graph
 
 class SummariseRequest(BaseModel):
     filepath: str
@@ -339,45 +346,227 @@ def get_graph(request: PathRequest):
     return result
 
 
+def get_lightweight_tree(root_path: str, max_entries: int = 300) -> str:
+    """Just file paths, no content — gives the model project-shape awareness
+    (for dependency/context questions) without the token cost of full content."""
+    SKIP_DIRS = {'venv', '__pycache__', '.git', 'node_modules',
+                 '.venv', 'env', 'dist', 'build', '.next'}
+    entries = []
+    for root, dirs, files in os.walk(root_path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for file in files:
+            rel = os.path.relpath(os.path.join(root, file), root_path)
+            entries.append(rel.replace("\\", "/"))
+            if len(entries) >= max_entries:
+                return "\n".join(entries) + "\n[... truncated ...]"
+    return "\n".join(entries)
+
+
+def is_probably_binary(content: str) -> bool:
+    """Detect garbled/binary content that slipped through utf-8 decode-with-ignore."""
+    if not content:
+        return False
+    sample = content[:2000]
+    if "\x00" in sample:
+        return True
+    non_printable = sum(1 for c in sample if ord(c) < 9 or (13 < ord(c) < 32))
+    return (non_printable / max(len(sample), 1)) > 0.05
+
+
+MAX_RELATED_FILES = 5
+MAX_ON_DEMAND_FILES = 2
+MAX_RELATED_FILE_CHARS = 4000  # cap each related file's content to keep tokens sane
+
+
+import difflib
+
+
+def find_named_file_in_tree(question: str, tree_paths: list[str], near_path: str = "") -> list[str]:
+    """Finds files the user is likely referring to by name in their question —
+    even with typos (fuzzy match) and even if multiple files share the same
+    basename (disambiguates by picking the one closest to near_path's folder)."""
+    basename_to_paths = {}
+    for path in tree_paths:
+        basename = path.split("/")[-1]
+        basename_to_paths.setdefault(basename.lower(), []).append(path)
+
+    all_basenames = list(basename_to_paths.keys())
+
+    # extract filename-looking tokens from the question (has a dot, reasonable length)
+    raw_tokens = re.findall(r'[A-Za-z0-9_\-./]{3,}', question)
+    candidate_tokens = [t.strip(".,!?'\"()[]").lower() for t in raw_tokens if "." in t]
+
+    matched_basenames = set()
+    for token in candidate_tokens:
+        # exact match first
+        if token in basename_to_paths:
+            matched_basenames.add(token)
+            continue
+        # fuzzy match for typos (e.g. "ecample.js" -> "example.js")
+        close = difflib.get_close_matches(token, all_basenames, n=1, cutoff=0.7)
+        if close:
+            matched_basenames.add(close[0])
+
+    near_parts = near_path.split("/")[:-1] if near_path else []
+
+    resolved = []
+    for basename in matched_basenames:
+        candidates = basename_to_paths[basename]
+        if len(candidates) == 1:
+            resolved.append(candidates[0])
+            continue
+        # disambiguate: prefer the candidate sharing the longest folder-path
+        # prefix with the currently selected file (same heuristic as analyzer.py)
+        best, best_score = candidates[0], -1
+        for cand in candidates:
+            cand_parts = cand.split("/")[:-1]
+            score = 0
+            for a, b in zip(near_parts, cand_parts):
+                if a == b:
+                    score += 1
+                else:
+                    break
+            if score > best_score:
+                best_score, best = score, cand
+        resolved.append(best)
+
+    return resolved[:MAX_ON_DEMAND_FILES]
+
+
 @app.post("/api/chat")
 def chat(request: ChatRequest):
     codebase_path, _ = resolve_target_path(request.codebase_path)
-    codebase_context = collect_codebase(codebase_path)
+
+    is_first_message = len(request.history) == 0
 
     selected_file_context = ""
-    if request.selected_file:
-        # selected_file is a relative path within the resolved codebase - resolve it safely
+    if is_first_message and request.selected_file:
         candidate = os.path.realpath(os.path.join(codebase_path, request.selected_file))
         if os.path.commonpath([candidate, os.path.realpath(codebase_path)]) == os.path.realpath(codebase_path) \
                 and os.path.exists(candidate):
             content = read_file_safe(candidate)
+            if is_probably_binary(content):
+                return {"reply": "This appears to be a binary/compiled file, not readable source code — I can't analyze its contents."}
             selected_file_context = f"""
-The user currently has this file selected/open:
-### Selected File: {os.path.basename(candidate)}
+### File: {os.path.basename(candidate)}
 ```
 {content}
 ```
 """
+        if not selected_file_context:
+            raise HTTPException(status_code=400, detail="No file selected to chat about")
 
-    prompt = f"""You are an expert code assistant helping a developer understand their codebase.
+    file_label = os.path.basename(request.selected_file) if request.selected_file else "the selected file"
 
+    # --- Related files (actual graph edges) — fetch real content, capped ---
+    related_context = ""
+    if is_first_message and request.related_files:
+        for rel_path in request.related_files[:MAX_RELATED_FILES]:
+            candidate = os.path.realpath(os.path.join(codebase_path, rel_path))
+            if os.path.commonpath([candidate, os.path.realpath(codebase_path)]) != os.path.realpath(codebase_path):
+                continue
+            if not os.path.exists(candidate):
+                continue
+            rel_content = read_file_safe(candidate)
+            if is_probably_binary(rel_content):
+                continue
+            if len(rel_content) > MAX_RELATED_FILE_CHARS:
+                rel_content = rel_content[:MAX_RELATED_FILE_CHARS] + "\n[... truncated ...]"
+            related_context += f"\n\n### Connected file: {rel_path}\n```\n{rel_content}\n```"
+
+    isolation_note = ""
+    if is_first_message:
+        if request.is_isolated:
+            isolation_note = (
+                "\nNOTE: This file has ZERO detected connections (no import/edge links) to any other "
+                "file in this project's dependency graph. If asked whether this file relates to the "
+                "project, say it appears to have no detected connections to other files."
+            )
+        elif request.related_files:
+            isolation_note = (
+                f"\nNOTE: This file has {len(request.related_files)} detected connection(s) in the "
+                "project's dependency graph. The content of directly connected files is included above "
+                "where available, so you CAN answer questions about those specific connected files."
+            )
+
+    system_prompt = (
+        f"You are a code assistant focused on ONE specific file: {file_label}. "
+        "You can answer questions about this file's purpose, functions, classes, logic, "
+        "bugs, AND how it relates to or depends on other parts of the project. You have full "
+        "content for this file and any directly-connected files provided below. For files NOT "
+        "provided to you, you only know their path/name, not their contents — do not guess or "
+        "invent what their code does. "
+        "You must NOT answer questions unrelated to this project at all (general programming "
+        "trivia, unrelated topics, chit-chat). If the question has nothing to do with this "
+        "file or this project, you MUST refuse. Do not provide any answer to the unrelated "
+        "question, even partially. Simply respond: "
+        "\"That's not related to this file or project, so I can't help with it here.\" "
+        "Do not soften this into a partial answer afterward. "
+        "If the user explicitly asks for the file's raw code, full contents, or to "
+        "reproduce/show/print the file, output ONLY a single fenced code block with the "
+        "exact content — no bullet points, no commentary, no explanation. "
+        "For all other relevant questions, respond using EXACTLY three bullet points — "
+        "no more, no less, no introductory sentence, no closing summary. Each bullet should "
+        "be concise and reference specific line numbers or file paths where relevant."
+    )
+
+    project_tree = get_lightweight_tree(codebase_path)
+    tree_paths = [p for p in project_tree.split("\n") if p and not p.startswith("[")]
+
+    # on-demand named-file lookup runs on EVERY message (cheap, targeted),
+    # not just the first - otherwise follow-ups and cached/restored threads
+    # lose the ability to fetch a newly-mentioned file (typo or not)
+    already_included = {request.selected_file} | set(request.related_files)
+    named_matches = find_named_file_in_tree(request.question, tree_paths, near_path=request.selected_file or "")
+
+    on_demand_context = ""
+    for match_path in named_matches:
+        if is_first_message and match_path in already_included:
+            continue  # already being sent below in the first-message block
+        candidate = os.path.realpath(os.path.join(codebase_path, match_path))
+        if os.path.commonpath([candidate, os.path.realpath(codebase_path)]) != os.path.realpath(codebase_path):
+            continue
+        if not os.path.exists(candidate):
+            continue
+        named_content = read_file_safe(candidate)
+        if is_probably_binary(named_content):
+            continue
+        if len(named_content) > MAX_RELATED_FILE_CHARS:
+            named_content = named_content[:MAX_RELATED_FILE_CHARS] + "\n[... truncated ...]"
+        on_demand_context += f"\n\n### Referenced file: {match_path}\n```\n{named_content}\n```"
+
+    messages = [{"role": "system", "content": system_prompt}]
+
+    if is_first_message:
+        first_user_content = f"""Here is the file I'm focused on:
 {selected_file_context}
+{related_context}
+{on_demand_context}
+{isolation_note}
 
-Here is the full codebase:
-{codebase_context}
+Here is the file tree of the surrounding project, for context only (no contents,
+just paths, except where explicitly provided above):
+{project_tree}
 
-User's question: {request.question}
-
-Answer clearly and concisely. Reference specific file names and line numbers where relevant.
+My question: {request.question}
 """
+        messages.append({"role": "user", "content": first_user_content})
+    else:
+        # follow-up: file content was already sent earlier in this thread's history,
+        # the model has it via conversation context - no need to resend it.
+        # But if the user just named a NEW file not seen before, attach it here.
+        for h in request.history:
+            messages.append({"role": h.role, "content": h.content})
+
+        follow_up_content = request.question
+        if on_demand_context:
+            follow_up_content = f"{request.question}\n{on_demand_context}"
+        messages.append({"role": "user", "content": follow_up_content})
 
     try:
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": "You are an expert code assistant."},
-                {"role": "user", "content": prompt}
-            ],
+            messages=messages,
             max_tokens=1024,
         )
         return {"reply": response.choices[0].message.content}
@@ -401,6 +590,8 @@ def summarise(request: SummariseRequest):
         raise HTTPException(status_code=404, detail=f"File not found: {full_path}")
 
     content = read_file_safe(full_path)
+    if is_probably_binary(content):
+        return {"summary": "This is a binary/compiled file, not readable source code — nothing to summarize."}
 
     prompt = f"""You are an expert code assistant. Summarize what this file does in 3-5 concise sentences.
 Focus on its purpose, key functions/classes, and how it likely fits into a larger codebase.
