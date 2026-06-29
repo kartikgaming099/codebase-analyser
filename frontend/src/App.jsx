@@ -414,6 +414,7 @@ export default function App() {
       <SidePanel
         selectedFile={selectedFile}
         codebasePath={codebasePath}
+        edges={edges}
         // summary={summary}
         // loading={loadingSummary}
         // error={summaryError}
