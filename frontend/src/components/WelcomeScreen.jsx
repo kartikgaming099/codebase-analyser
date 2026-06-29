@@ -12,7 +12,7 @@ export default function WelcomeScreen() {
     }}>
       <i className="ti ti-git-branch" style={{ fontSize: '40px', color: '#30363d' }} aria-hidden="true" />
       <p style={{ color: '#8b949e', fontSize: '14px' }}>
-        Paste a GitHub repository URL above to visualize its structure
+        Paste a GitHub repository URL or upload local repository above to visualize its structure
       </p>
     </div>
   )

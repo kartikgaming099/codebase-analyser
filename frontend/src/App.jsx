@@ -60,48 +60,57 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
   const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(styledEdges)
   const [isDraggable, setIsDraggable] = useState(false)  // ← false = locked by default
-  const historyRef = useRef([])      // stack of past node positions
-  const futureRef = useRef([])       // stack of undone positions
-  const MAX_HISTORY = 5000
+  const historyRef = useRef([])
+  const futureRef = useRef([])
+  const nodesRef = useRef(nodes)
+  const MAX_HISTORY = 50
+
+  // keep nodesRef always current
+  useEffect(() => {
+    nodesRef.current = nodes
+  }, [nodes])
 
   function snapshotPositions(currentNodes) {
     return currentNodes
-      .filter(n => !n.data?.isFolder)
+      // .filter(n => !n.data?.isFolder)
       .map(n => ({ id: n.id, position: { ...n.position } }))
   }
 
   function applySnapshot(snapshot, currentNodes) {
     const posMap = {}
     snapshot.forEach(s => { posMap[s.id] = s.position })
-    return currentNodes.map(n => posMap[n.id]
-      ? { ...n, position: posMap[n.id] }
-      : n
+    return currentNodes.map(n =>
+      posMap[n.id] ? { ...n, position: posMap[n.id] } : n
     )
   }
 
-  function handleUndo() {
+  const handleUndo = useCallback(() => {
     if (historyRef.current.length === 0) return
+    const currentNodes = nodesRef.current
     const prev = historyRef.current.pop()
-    futureRef.current.push(snapshotPositions(nodes))
-    setNodes(applySnapshot(prev, nodes))
-  }
+    futureRef.current.push(snapshotPositions(currentNodes))
+    setNodes(applySnapshot(prev, currentNodes))
+  }, [setNodes])
 
-  function handleRedo() {
+  const handleRedo = useCallback(() => {
     if (futureRef.current.length === 0) return
+    const currentNodes = nodesRef.current
     const next = futureRef.current.pop()
-    historyRef.current.push(snapshotPositions(nodes))
-    setNodes(applySnapshot(next, nodes))
-  }
+    historyRef.current.push(snapshotPositions(currentNodes))
+    setNodes(applySnapshot(next, currentNodes))
+  }, [setNodes])
 
-  function handleNodeDragStop(_event, _node) {
-    // save current positions to history before they change
-    historyRef.current.push(snapshotPositions(nodes))
-    if (historyRef.current.length > MAX_HISTORY) {
-      historyRef.current.shift()  // remove oldest if over limit
-    }
-    futureRef.current = []  // clear redo stack on new action
-  }
+  function handleNodeDragStop(_event, _node) {}
 
+  function handleNodeDragStart(_event, _node) {
+  historyRef.current.push(snapshotPositions(nodesRef.current))
+  if (historyRef.current.length > MAX_HISTORY) {
+    historyRef.current.shift()
+  }
+  futureRef.current = []
+}
+
+  // keyboard shortcuts — stable because handleUndo/handleRedo are useCallback
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
@@ -115,7 +124,7 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [nodes])
+  }, [handleUndo, handleRedo])
 
   // sync when new data loads (new repo search)
   useEffect(() => {
@@ -252,6 +261,7 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
         nodesDraggable={isDraggable}
         elementsSelectable={isDraggable}
         selectNodesOnDrag={false}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDragStop={handleNodeDragStop}
         minZoom={0.1}
         maxZoom={2}
