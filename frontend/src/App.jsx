@@ -2,14 +2,13 @@ import ReactFlow, { MarkerType, Background, Controls, ControlButton, BackgroundV
 import 'reactflow/dist/style.css'
 import { useGraphData } from './hooks/useGraphData'
 import react, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
-// import { useAISummary } from './hooks/useAISummary'
 import SidePanel from './components/SidePanel'
 import SearchBar from './components/SearchBar'
 import FileNode from './components/FileNode'
 import FolderNode from './components/FolderNode'
 import WelcomeScreen from './components/WelcomeScreen'
 import LocalFolderButton from './components/LocalFolderButton'
-// import { useChat } from './hooks/useChat'
+
 
 const nodeTypes = {
   fileNode: FileNode,
@@ -72,7 +71,6 @@ const GraphCanvas = memo(function GraphCanvas({ styledNodes, styledEdges, onNode
 
   function snapshotPositions(currentNodes) {
     return currentNodes
-      // .filter(n => !n.data?.isFolder)
       .map(n => ({ id: n.id, position: { ...n.position } }))
   }
 
@@ -346,17 +344,10 @@ export default function App() {
     loadGraph(url)
   }
 
-  // function getParentFolder(filePath) {
-  //   const parts = filePath.split('/')
-  //   return parts.slice(0, -1).join('/')
-  // }
-
-  // const [hoveredNode, setHoveredNode] = useState(null)
 
   const handleNodeClick = useCallback((_event, node) => {
     if (node.data?.isFolder) return
     setSelectedFile(node.id)
-    // fetchSummary(node.id)
   }, [])
 
   const styledEdges = useMemo(() => edges.map((edge) => {
@@ -382,7 +373,6 @@ export default function App() {
         strokeWidth: isCrossFolder ? 2.5 : 2,
         opacity: showByDefault ? (isCrossFolder ? 0.9 : 0.85) : 0,
       },
-      // zIndex: isCrossFolder ? 10000 : 1,
     }
   }), [edges])
 
@@ -398,7 +388,6 @@ export default function App() {
     },
     zIndex: node.data?.isFolder ? 0 : 3000,
   })), [nodes])
-  // console.log('DEBUG:', { hasSearched, loading, error, nodeCount: nodes.length, styledNodeCount: styledNodes.length })
   return (
     <div style={{
       position: 'relative',
@@ -415,9 +404,6 @@ export default function App() {
         selectedFile={selectedFile}
         codebasePath={codebasePath}
         edges={edges}
-        // summary={summary}
-        // loading={loadingSummary}
-        // error={summaryError}
         onClose={() => setSelectedFile(null)}
       />
 
@@ -585,9 +571,6 @@ export default function App() {
               styledEdges={styledEdges}
               onNodeClick={handleNodeClick}
               showEdges={showEdges}
-            // onPaneClick={handlePaneClick}
-            // onNodeMouseEnter={(_event, node) => setHoveredNode(node.id)}
-            // onNodeMouseLeave={() => (null)}
             />
           </ReactFlowProvider>
         )}

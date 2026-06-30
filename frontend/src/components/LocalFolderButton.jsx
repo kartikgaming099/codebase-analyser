@@ -28,7 +28,6 @@ export default function LocalFolderButton({ onGraphReady }) {
     return !SKIP_FOLDERS.some(skip => path.split('/').includes(skip))
   })
 
-  console.log(`Filtered: ${allFiles.length} → ${files.length} files`)
 
   if (files.length === 0) {
     setError('No valid files found after filtering')
@@ -59,7 +58,6 @@ export default function LocalFolderButton({ onGraphReady }) {
     }
 
     const { path, files_saved } = await uploadRes.json()
-    console.log(`Uploaded ${files_saved} files, repoName: ${repoName}`)
 
     onGraphReady(path, repoName)
 

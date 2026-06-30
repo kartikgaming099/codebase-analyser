@@ -1,16 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { applyLayout } from '../utils/layoutGraph'
 
-// function flattenRootWrapper(nodes) {
-//   const rootFolders = nodes.filter(n => n.data?.isFolder && !n.parentId)
-//   if (rootFolders.length !== 1) return nodes
-//   const wrapper = rootFolders[0]
-//   return nodes
-//     .filter(n => n.id !== wrapper.id)
-//     .map(n => n.parentId === wrapper.id ? { ...n, parentId: undefined } : n)
-// }
-// const cleaned = flattenRootWrapper(data.nodes)
-// console.log('ROOT FOLDERS AFTER FLATTEN:', cleaned.filter(n => n.data?.isFolder && !n.parentId).map(n => n.id))
 
 function flattenRootWrapper(nodes) {
   let current = [...nodes]
@@ -62,7 +52,7 @@ try {
     body: JSON.stringify({ path: target })
   })
   const data = await response.json()
-  // console.log('RAW DATA NODES:', JSON.stringify(data.nodes.slice(0, 8), null, 2))
+  
 
   // defer heavy layout work so browser can paint loading state first
   setTimeout(() => {
