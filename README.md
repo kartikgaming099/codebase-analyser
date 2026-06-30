@@ -42,7 +42,7 @@ codebase-analyser/
 │   │   │   ├── SidePanel.jsx          # AI chat panel (resizable, per-file threads)
 │   │   │   ├── SearchBar.jsx          # GitHub URL input
 │   │   │   ├── LocalFolderButton.jsx  # Local folder upload (webkitdirectory picker)
-│   │   │   └── WelcomeScreen.jsx
+│   │   │   └── WelcomeScreen.jsx      # Shows Welcome screen
 │   │   ├── hooks/
 │   │   │   ├── useGraphData.js   # Fetches graph data, handles session persistence
 │   │   │   └── useChat.js        # Per-file chat state, caching, sessionStorage persistence
@@ -93,7 +93,7 @@ npm install
 npm run dev
 ```
 
-The backend runs on `http://127.0.0.1:8000`, frontend on Vite's default dev port. CORS is open (`*`) for local development.
+The backend runs on `http://127.0.0.1:8000`, frontend on Vite's default dev port 'http://localhost:5173'. CORS is open (`*`) for local development.
 
 ---
 
