@@ -9,7 +9,6 @@ import FolderNode from './components/FolderNode'
 import WelcomeScreen from './components/WelcomeScreen'
 import LocalFolderButton from './components/LocalFolderButton'
 
-
 const nodeTypes = {
   fileNode: FileNode,
   folderNode: FolderNode,
@@ -329,17 +328,17 @@ export default function App() {
   }, [currentPath])
 
   useEffect(() => {
-    const savedUrl = localStorage.getItem('repo-visualiser-last-url')
-    if (savedUrl) {
-      const parts = savedUrl.replace(/\/$/, '').split('/')
-      const name = parts[parts.length - 1] || savedUrl
-      setRepoName(name)
+    const savedName = sessionStorage.getItem('repo-visualiser-last-name')
+    if (savedName) {
+      setRepoName(savedName)
     }
   }, [])
+
   function handleSearch(url) {
     const parts = url.replace(/\/$/, '').split('/')
     const name = parts[parts.length - 1] || url
     setRepoName(name)
+    sessionStorage.setItem('repo-visualiser-last-name', name)
     setCodebasePath(url)
     loadGraph(url)
   }
@@ -409,114 +408,116 @@ export default function App() {
 
       <div style={{ flex: 1, position: 'relative', minWidth: 0, height: '100%' }}>
 
-<div style={{
-  position: 'absolute',
-  top: 16,
-  left: 16,
-  zIndex: 20,
-  display: 'flex',
-  alignItems: 'center',
-  gap: '10px',
-  flexWrap: 'nowrap',
-  maxWidth: 'calc(100vw - 32px)',  // ← prevent overflow
-}}>
-  <SearchBar onSearch={handleSearch} />
+        <div style={{
+          position: 'absolute',
+          top: 16,
+          left: 16,
+          zIndex: 20,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          flexWrap: 'nowrap',
+          maxWidth: 'calc(100vw - 32px)',  // ← prevent overflow
+        }}>
+          <SearchBar onSearch={handleSearch} />
 
-  <LocalFolderButton
-    onGraphReady={(path, name) => {
-      setRepoName(name || 'local folder')
-      setCodebasePath(path)
-      loadGraph(path)
-    }}
-  />
+          <LocalFolderButton
+            onGraphReady={(path, name) => {
+              setRepoName(name || 'local folder')
+              sessionStorage.setItem('repo-visualiser-last-name', name || 'local folder')
+              setCodebasePath(path)
+              loadGraph(path)
+            }}
+          />
 
-  <button onClick={() => {
-    sessionStorage.removeItem('repo-visualiser-last-url')
-    window.location.reload()
-  }} style={{
-    fontSize: '11px',
-    padding: '4px 10px',
-    borderRadius: '6px',
-    border: '1px solid #30363d',
-    background: '#21262d',
-    color: '#e6e8e9',
-    cursor: 'pointer',
-    fontFamily: 'monospace',
-    height: '34px',
-    flexShrink: 0,
-  }}>
-    Clear
-  </button>
+          <button onClick={() => {
+            sessionStorage.removeItem('repo-visualiser-last-url')
+            sessionStorage.removeItem('repo-visualiser-last-name')
+            window.location.reload()
+          }} style={{
+            fontSize: '11px',
+            padding: '4px 10px',
+            borderRadius: '6px',
+            border: '1px solid #30363d',
+            background: '#21262d',
+            color: '#e6e8e9',
+            cursor: 'pointer',
+            fontFamily: 'monospace',
+            height: '34px',
+            flexShrink: 0,
+          }}>
+            Clear
+          </button>
 
-  <button
-    onClick={() => setShowEdges(prev => !prev)}
-    title={showEdges ? 'Hide edges' : 'Show edges'}
-    style={{
-      height: '34px',
-      padding: '0 12px',
-      borderRadius: '6px',
-      border: '1px solid #30363d',
-      background: showEdges ? '#1f3a5f' : 'transparent',
-      color: showEdges ? '#58a6ff' : '#8b949e',
-      cursor: 'pointer',
-      fontFamily: 'monospace',
-      fontSize: '12px',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '6px',
-      transition: 'all 0.15s ease',
-      flexShrink: 0,
-    }}
-  >
-    <i className="ti ti-git-merge" style={{ fontSize: '14px' }} aria-hidden="true" />
-    {showEdges ? 'Edges On' : 'Edges Off'}
-  </button>
+          <button
+            onClick={() => setShowEdges(prev => !prev)}
+            title={showEdges ? 'Hide edges' : 'Show edges'}
+            style={{
+              height: '34px',
+              padding: '0 12px',
+              borderRadius: '6px',
+              border: '1px solid #30363d',
+              background: showEdges ? '#1f3a5f' : 'transparent',
+              color: showEdges ? '#58a6ff' : '#8b949e',
+              cursor: 'pointer',
+              fontFamily: 'monospace',
+              fontSize: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'all 0.15s ease',
+              flexShrink: 0,
+            }}
+          >
+            <i className="ti ti-git-merge" style={{ fontSize: '14px' }} aria-hidden="true" />
+            {showEdges ? 'Edges On' : 'Edges Off'}
+          </button>
 
-  {hasSearched && repoName && (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: '8px',
-      padding: '0 12px',
-      height: '34px',
-      borderRadius: '6px',
-      border: '1px solid #30363d',
-      background: '#161b22',
-      flexShrink: 0,
-      zIndex: 25,        // ← higher than other toolbar items
-    }}>
-      <i
-        className="ti ti-git-branch"
-        style={{ color: '#58a6ff', fontSize: '14px' }}
-        aria-hidden="true"
-      />
-      <span style={{
-        color: '#e6edf3',
-        fontSize: '13px',
-        fontFamily: 'ui-monospace, monospace',
-        fontWeight: 500,
-        maxWidth: '160px',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-      }}>
-        {repoName}
-      </span>
-      <span style={{
-        fontSize: '11px',
-        padding: '2px 6px',
-        borderRadius: '4px',
-        background: 'rgba(88,166,255,0.1)',
-        color: '#58a6ff',
-        border: '1px solid rgba(88,166,255,0.2)',
-        fontFamily: 'monospace',
-        flexShrink: 0,
-      }}>
-        {nodes.length} files
-      </span>
-    </div>
-  )}
-</div>
+          {hasSearched && repoName && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '0 12px',
+              height: '34px',
+              borderRadius: '6px',
+              border: '1px solid #30363d',
+              background: '#161b22',
+              flexShrink: 0,
+              zIndex: 25,        // ← higher than other toolbar items
+            }}>
+              <i
+                className="ti ti-git-branch"
+                style={{ color: '#58a6ff', fontSize: '14px' }}
+                aria-hidden="true"
+              />
+              <span style={{
+                color: '#e6edf3',
+                fontSize: '13px',
+                fontFamily: 'ui-monospace, monospace',
+                fontWeight: 500,
+                maxWidth: '160px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}>
+                {repoName}
+              </span>
+              <span style={{
+                fontSize: '11px',
+                padding: '2px 6px',
+                borderRadius: '4px',
+                background: 'rgba(88,166,255,0.1)',
+                color: '#58a6ff',
+                border: '1px solid rgba(88,166,255,0.2)',
+                fontFamily: 'monospace',
+                flexShrink: 0,
+              }}>
+                {nodes.length} files
+              </span>
+            </div>
+          )}
+        </div>
 
         {!hasSearched && !loading && (
           <div style={{
